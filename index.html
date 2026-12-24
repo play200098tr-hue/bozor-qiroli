@@ -7,17 +7,122 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#ffc531" />
+    <meta name="color-scheme" content="light" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="color-scheme" content="light" />
-    <meta name="description" content="Bozor Qiroli — do‘stlaring bilan onlayn savdo jangi. 2–4 o‘yinchi, 7 kun, bitta bozor!" />
-    <title>Bozor Qiroli — onlayn savdo jangi</title>
+    <meta name="apple-mobile-web-app-title" content="Bozor Qiroli" />
+
+    <title>Bozor Qiroli — do‘stlaring bilan onlayn savdo jangi</title>
+    <meta
+      name="description"
+      content="Bozor Qiroli — 2–4 o‘yinchi uchun bepul onlayn savdo simulyatori. Do‘stlaring bilan xona oching, 3D bozorda uchrashing va bozor qiroli bo‘lishga tayyorlaning!"
+    />
+    <meta
+      name="keywords"
+      content="Bozor Qiroli, onlayn o‘yin, O‘zbekiston o‘yinlari, do‘stlar bilan o‘ynash, savdo simulyatori, 3D bozor, brauzer o‘yini, multiplayer o‘yin, bepul o‘yin"
+    />
+    <meta name="author" content="Bozor Qiroli" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://bozor-qiroli.onrender.com/" />
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Bozor Qiroli" />
+    <meta property="og:locale" content="uz_UZ" />
+    <meta property="og:url" content="https://bozor-qiroli.onrender.com/" />
+    <meta property="og:title" content="Bozor Qiroli — do‘stlaring bilan onlayn savdo jangi" />
+    <meta
+      property="og:description"
+      content="2–4 o‘yinchi, bitta 3D bozor! Do‘stlaring bilan xona oching, 3D bozorda uchrashing va bozor qiroli bo‘lishga tayyorlaning. Bepul, brauzerda ishlaydi."
+    />
+    <meta property="og:image" content="https://bozor-qiroli.onrender.com/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Bozor Qiroli — toj kiygan, rangli chodirli bozor do‘koni va «Do‘stlaring bilan onlayn savdo jangi» shiori"
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Bozor Qiroli — do‘stlaring bilan onlayn savdo jangi" />
+    <meta
+      name="twitter:description"
+      content="2–4 o‘yinchi, bitta 3D bozor! Do‘stlaring bilan xona oching va bozor qiroli bo‘lishga tayyorlaning."
+    />
+    <meta name="twitter:image" content="https://bozor-qiroli.onrender.com/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Bozor Qiroli — toj kiygan, rangli chodirli bozor do‘koni"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://bozor-qiroli.onrender.com/#website",
+            "url": "https://bozor-qiroli.onrender.com/",
+            "name": "Bozor Qiroli",
+            "description": "2–4 o‘yinchi uchun bepul onlayn savdo simulyatori: do‘stlaring bilan xona oching, 3D bozorda uchrashing va bozor qiroli bo‘lishga tayyorlaning.",
+            "inLanguage": "uz-UZ"
+          },
+          {
+            "@type": "VideoGame",
+            "@id": "https://bozor-qiroli.onrender.com/#game",
+            "name": "Bozor Qiroli",
+            "url": "https://bozor-qiroli.onrender.com/",
+            "description": "Do‘stlaring bilan 2–4 kishilik onlayn savdo simulyatori: xona oching, 3D bozorda birga yuring va bozor qiroli bo‘lishga tayyorlaning.",
+            "image": "https://bozor-qiroli.onrender.com/og-image.png",
+            "inLanguage": "uz-UZ",
+            "applicationCategory": "GameApplication",
+            "gamePlatform": ["Web browser", "Android", "iOS"],
+            "playMode": "MultiPlayer",
+            "numberOfPlayers": {
+              "@type": "QuantitativeValue",
+              "minValue": 2,
+              "maxValue": 4
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "UZS",
+              "availability": "https://schema.org/InStock"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Bozor Qiroli",
+              "url": "https://bozor-qiroli.onrender.com/",
+              "logo": "https://bozor-qiroli.onrender.com/icon-512.png"
+            }
+          }
+        ]
+      }
+    </script>
+
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
     <div id="app"></div>
     <div id="modal-root"></div>
     <div id="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+    <noscript>
+      <main style="max-width: 720px; margin: 40px auto; padding: 24px; font-family: system-ui, sans-serif; line-height: 1.6; color: #33221a">
+        <h1>Bozor Qiroli — do‘stlaring bilan onlayn savdo jangi</h1>
+        <p>
+          Bozor Qiroli — 2–4 o‘yinchi uchun bepul onlayn savdo simulyatori. Do‘stlaring bilan xona
+          oching, 3D bozorda uchrashing va bozor qiroli bo‘lishga tayyorlaning. O‘yin brauzerda
+          ishlaydi, telefon va kompyuterga moslashadi.
+        </p>
+        <p>O‘ynash uchun brauzeringizda JavaScript’ni yoqing.</p>
+      </main>
+    </noscript>
 
     <div id="conn-banner" class="conn-banner" role="status" hidden>
       <span class="spinner" aria-hidden="true"></span>

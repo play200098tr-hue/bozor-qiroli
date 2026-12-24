@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: bozor-qiroli
+    runtime: node
+    plan: free
+    region: frankfurt
+    numInstances: 1
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: NODE_ENV
+        value: production

@@ -160,7 +160,19 @@ git push -u origin main
 6. Deploy tugagach, yuqorida `https://bozor-qiroli.onrender.com` kabi manzil beriladi. `https://<manzil>/api/health` ni ochib `{"ok":true,"rooms":0,...}` javobini ko‘rishingiz kerak.
 7. Shu HTTPS havolani do‘stlaringga yuboring — telefonda oching, landscape’ga aylantiring, profil yarating va xona oching. Xona ochilgach «Taklif qilish» orqali havolani nusxalab do‘stlaringga tashlang. Kamera ham HTTPS’da ishlaydi.
 
-### 5.3. Muhim eslatmalar
+### 5.3. Render Blueprint bilan bir bosishda
+
+Repoda `render.yaml` tayyor: u bepul (`plan: free`) Node veb-xizmatini, `npm ci && npm run build` build buyrug'ini, `npm start` ishga tushirish buyrug'ini, `/api/health` tekshiruvini va `NODE_VERSION=22.12.0` muhit o'zgaruvchisini belgilaydi. Render dashboard'da **New +** -> **Blueprint** -> GitHub repongizni tanlang -> **Apply** tugmasini bosing. Shu bilan xizmat va avtomatik deploy sozlanadi. Qo'lda sozlash uchun yuqoridagi 5.2-qadamlar ham amal qiladi.
+
+### 5.4. Qidiruv tizimlari (SEO)
+
+- `index.html` da o'zbekcha `<title>`, `description`, `keywords`, canonical havola, Open Graph va Twitter kartochka teglari, shuningdek `WebSite` va `VideoGame` JSON-LD ma'lumotlari bor.
+- `public/og-image.png` (1200x630) ijtimoiy tarmoqlarda havola ko'rinishi uchun rasm.
+- `public/favicon.svg`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png` va `public/site.webmanifest` — belgi va PWA ma'lumotlari.
+- `public/robots.txt` qidiruv botlariga ruxsat beradi va sitemap manzilini ko'rsatadi; `public/sitemap.xml` asosiy sahifani o'z ichiga oladi.
+- Sayt joylashtirilgach, Google Search Console'da domenga egalik tasdiqlanadi va `https://bozor-qiroli.onrender.com/sitemap.xml` yuboriladi.
+
+### 5.5. Muhim eslatmalar
 
 - **Xizmat bitta nusxada (1 instance) bo‘lsin.** Xonalar hozircha xotirada saqlanadi; bir nechta nusxaga horizontal scaling qilinsa, o‘yinchilar turli serverlarga tushib qolishi mumkin. Keyingi bosqichlarda kerak bo‘lsa, umumiy saqlash (masalan Redis) qo‘shiladi.
 - **Render Free** rejasi ~15 daqiqa harakatsizlikdan keyin xizmatni uxlatadi; uyg‘onganda barcha xonalar yo‘qoladi (profil esa foydalanuvchi telefonida `localStorage`da qoladi). Do‘stlar bilan jiddiy o‘ynash uchun `Starter` yoki shunga o‘xshash doimiy reja ishlatsangiz bo‘ladi. Boshqa provayderlar (Fly.io, Railway, VPS) uchun ham qoida bir xil: build `npm install && npm run build`, start `npm start`, `PORT` muhit o‘zgaruvchisi, Node 22.12+.
@@ -188,7 +200,18 @@ Har bir bosqichdan so‘ng ish to‘xtatiladi: siz sinab ko‘rasiz, keyin keyin
 ```
 config.js               Barcha sozlamalar va o‘yin balansi (profil, xona, tarmoq, world)
 world.js                Bozor ko‘chasi sxemasi, to‘siqlar, spawn nuqtalari, harakat yechimi (server + mijoz)
-index.html              Sahifa qobig‘i (viewport, banner, modal/toast ildizlari)
+index.html              Sahifa qobig'i (viewport, SEO meta/OG/JSON-LD, banner, modal/toast ildizlari)
+render.yaml             Render Blueprint: bepul Node veb-xizmat, build/start/health-check sozlamalari
+.node-version           Node.js versiyasi (22.12.0)
+public/
+  favicon.svg           Brauzer belgisi (inline SVG)
+  icon-192.png          PWA ikonkasi
+  icon-512.png          PWA ikonkasi (maskable)
+  apple-touch-icon.png  iOS bosh ekran ikonkasi
+  og-image.png          Open Graph / Twitter kartochka rasmi (1200x630)
+  site.webmanifest      PWA manifesti
+  robots.txt            Qidiruv botlari qoidalari va sitemap havolasi
+  sitemap.xml           Qidiruv tizimlari uchun sitemap
 vite.config.js          Vite konfiguratsiyasi, dev proxy
 server/
   index.js              Express + Socket.IO, statik mijoz, /api/health, game:input, ishga tushirish
