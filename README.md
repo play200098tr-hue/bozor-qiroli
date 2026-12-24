@@ -157,7 +157,7 @@ git push -u origin main
    - `NODE_VERSION` = `22.12.0` (yoki undan yuqori, masalan `24.19.0`) — Node 22.12+ talab qilinadi.
    - `PORT` ni **qo‘lda kiritmang**: Render uni avtomatik beradi, server esa `process.env.PORT` ni tinglaydi.
 5. **Create Web Service** → «Deploy» tugmasini bosing. Render `npm install && npm run build` ni bajaradi, so‘ng `npm start` bilan xizmatni ko‘taradi (`0.0.0.0:$PORT`).
-6. Deploy tugagach, yuqorida `https://bozor-qiroli.onrender.com` kabi manzil beriladi. `https://<manzil>/api/health` ni ochib `{"ok":true,"rooms":0,...}` javobini ko‘rishingiz kerak.
+6. Deploy tugagach, yuqorida `https://bozor-qiroli-ja5p.onrender.com` kabi manzil beriladi. `https://<manzil>/api/health` ni ochib `{"ok":true,"rooms":0,...}` javobini ko‘rishingiz kerak.
 7. Shu HTTPS havolani do‘stlaringga yuboring — telefonda oching, landscape’ga aylantiring, profil yarating va xona oching. Xona ochilgach «Taklif qilish» orqali havolani nusxalab do‘stlaringga tashlang. Kamera ham HTTPS’da ishlaydi.
 
 ### 5.3. Render Blueprint bilan bir bosishda
@@ -170,7 +170,7 @@ Repoda `render.yaml` tayyor: u bepul (`plan: free`) Node veb-xizmatini, `npm ci 
 - `public/og-image.png` (1200x630) ijtimoiy tarmoqlarda havola ko'rinishi uchun rasm.
 - `public/favicon.svg`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png` va `public/site.webmanifest` — belgi va PWA ma'lumotlari.
 - `public/robots.txt` qidiruv botlariga ruxsat beradi va sitemap manzilini ko'rsatadi; `public/sitemap.xml` asosiy sahifani o'z ichiga oladi.
-- Sayt joylashtirilgach, Google Search Console'da domenga egalik tasdiqlanadi va `https://bozor-qiroli.onrender.com/sitemap.xml` yuboriladi.
+- Sayt joylashtirilgach, Google Search Console'da domenga egalik tasdiqlanadi va `https://bozor-qiroli-ja5p.onrender.com/sitemap.xml` yuboriladi.
 
 ### 5.5. Muhim eslatmalar
 

@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://bozor-qiroli.onrender.com/sitemap.xml
+Sitemap: https://bozor-qiroli-ja5p.onrender.com/sitemap.xml
