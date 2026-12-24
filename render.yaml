@@ -1,6 +1,6 @@
 ﻿services:
   - type: web
-    name: bozorqiroli
+    name: bozor-qiroli
     runtime: node
     plan: free
     region: frankfurt
