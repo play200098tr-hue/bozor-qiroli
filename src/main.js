@@ -1,7 +1,8 @@
 import './styles.css';
 import './theme.css';
 import { CONFIG } from '../config.js';
-import { STALLS } from '../world.js';
+import { STALLS, isInsideFashionHouse, fashionShelfCategoryAt } from '../world.js';
+import { COSMETIC_BY_ID, COSMETIC_CATEGORIES, cosmeticsForSlot } from '../cosmetics.js';
 import {
   AUCTION_POINT,
   MARKET,
@@ -24,6 +25,9 @@ import {
   clearSession,
   validateProfileFields,
   imageFileToAvatar,
+  loadAccountToken,
+  saveAccountToken,
+  clearAccountToken,
 } from './profileStore.js';
 import { socket, request } from './socket.js';
 import { installTapSounds, playSfx } from './sfx.js';
@@ -37,6 +41,10 @@ import {
   gameScreen,
   chatMessageHtml,
   brandBlock,
+  formatInt,
+  profileAccountHtml,
+  accountStripHtml,
+  leaderboardHtml,
 } from './templates.js';
 
 const app = $('#app');
@@ -84,6 +92,15 @@ const state = {
   resultsShownFor: null,
   gamePanelSig: '',
   gameResultsSig: '',
+  // 6-bosqich: hisob, tangalar, reyting va Moda uyi
+  accountToken: loadAccountToken(),
+  account: null,
+  accountChecked: false,
+  shopCategory: 'hat',
+  shopInHouse: false,
+  shopZone: null,
+  shopSig: '',
+  shopBusy: false,
 };
 
 let currentModal = null;
@@ -117,6 +134,607 @@ function consumeInvite() {
 function extractError(err, fallback = 'Xatolik yuz berdi. Qayta urinib ko‘ring.') {
   return (err && (err.userMessage || err.message)) || fallback;
 }
+
+// ============================================================
+// 6-bosqich: HTTP API, hisob, reyting va Moda uyi
+// ============================================================
+
+function makeApiError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  error.userMessage = message;
+  return error;
+}
+
+async function apiRequest(path, { method = 'GET', body = null, token = state.accountToken } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (body !== null && body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw makeApiError('NETWORK', OFFLINE_MSG);
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!res.ok || !data || data.ok !== true) {
+    const err = data && data.error ? data.error : {};
+    throw makeApiError(
+      err.code || `HTTP_${res.status}`,
+      err.message || 'Server xatoligi. Birozdan so‘ng qayta urinib ko‘ring.'
+    );
+  }
+  return data;
+}
+
+function refreshProfileChip() {
+  const profile = state.profile;
+  if (!profile) return;
+  const avatar = $('#profile-chip-avatar');
+  const name = $('#profile-chip-name');
+  if (avatar) avatar.src = avatarSrc(profile.avatar);
+  if (name) name.textContent = fullName(profile);
+}
+
+function applyAccount(account, token = null) {
+  state.account = account || null;
+  if (token) {
+    state.accountToken = token;
+    saveAccountToken(token);
+  }
+  if (account && account.profile) {
+    state.profile = saveProfile(account.profile);
+    refreshProfileChip();
+  }
+  // Xonadagi mahalliy o‘yinchi nusxasini darhol yangilaymiz (keyin server room:state ham keladi).
+  if (account && state.room && Array.isArray(state.room.players)) {
+    const self = state.room.players.find((p) => p.id === state.playerId);
+    if (self) {
+      if (account.profile) {
+        self.firstName = account.profile.firstName;
+        self.lastName = account.profile.lastName;
+        self.avatar = account.profile.avatar;
+      }
+      self.equipped = { ...account.equipped };
+      self.account = true;
+      if (state.world) state.world.setPlayers(gameRoster(state.room));
+    }
+  }
+  if (state.world) {
+    state.world.setShopInventory?.(account?.owned || [], account?.equipped || null);
+  }
+  syncAccountUi();
+}
+
+function clearAccountLocal() {
+  state.account = null;
+  state.accountToken = '';
+  clearAccountToken();
+}
+
+async function refreshAccountFromToken() {
+  const token = state.accountToken;
+  if (!token) {
+    state.accountChecked = true;
+    return;
+  }
+  try {
+    const res = await apiRequest('/api/account/me', { token });
+    if (state.accountToken === token) applyAccount(res.account, token);
+  } catch (err) {
+    if (
+      state.accountToken === token &&
+      ['SESSION_EXPIRED', 'NOT_AUTHENTICATED', 'BAD_CREDENTIALS'].includes(err.code)
+    ) {
+      clearAccountLocal();
+    }
+  } finally {
+    state.accountChecked = true;
+  }
+}
+
+function syncAccountUi() {
+  const strip = $('#account-strip');
+  if (strip) strip.innerHTML = accountStripHtml(state.account);
+  const hud = $('#hud-account');
+  if (hud) {
+    if (state.account) {
+      hud.hidden = false;
+      const html = `${icon('coins')} <b>${formatInt(state.account.coins)}</b> tanga · ${icon('trophy')} <b>${formatInt(state.account.rating)}</b>`;
+      if (hud.dataset.html !== html) {
+        hud.innerHTML = html;
+        hud.dataset.html = html;
+      }
+      hud.title = `Hisob tangalari: ${formatInt(state.account.coins)} · Reyting: ${formatInt(state.account.rating)}`;
+    } else {
+      hud.hidden = true;
+    }
+  }
+  if (state.view === 'profile') {
+    const current = $('#profile-account');
+    if (current) {
+      const temp = document.createElement('div');
+      temp.innerHTML = profileAccountHtml(state.account);
+      current.replaceWith(temp.firstElementChild);
+    }
+  }
+  if (state.view === 'lobby' && state.lastGameState?.phase === 'finished') {
+    state.gameResultsSig = '';
+    renderGameResults(state.lastGameState);
+  }
+  renderShopDock(true);
+}
+
+// ============================================================
+// 6-bosqich: Moda uyi — pastki inventar peshtaxtasi va animatsiyalar
+// ============================================================
+
+let shopLastCategory = null;
+
+function shopCategoryMeta(category) {
+  return COSMETIC_CATEGORIES.find((entry) => entry.id === category) || COSMETIC_CATEGORIES[0];
+}
+
+function shopItemCardHtml(item, { ownedSet, equipped, account }) {
+  const coins = Math.round(Number(account?.coins) || 0);
+  const isEquipped = Boolean(equipped && equipped[item.slot] === item.id);
+  const owned = ownedSet.has(item.id);
+  const meta = shopCategoryMeta(item.slot);
+  let cls = '';
+  let cta = '';
+  let small = '';
+  let disabled = false;
+  if (!account) {
+    cls = ' is-guest';
+    cta = `${icon('key')} <span>Kirish</span>`;
+    small = item.price > 0 ? `${formatInt(item.price)} tanga` : 'Boshlang‘ich';
+  } else if (isEquipped) {
+    cls = ' is-equipped';
+    cta = `${icon('check')} <span>Kiyilgan</span>`;
+    small = 'Hozir sizda';
+  } else if (owned) {
+    cls = ' is-owned';
+    cta = `${icon('shirt')} <span>Kiyish</span>`;
+    small = 'Inventarda bor';
+  } else if (item.price > coins) {
+    cls = ' is-poor';
+    cta = `${icon('lock')} <span>${formatInt(item.price)} tanga</span>`;
+    small = `Tanga yetmaydi (${formatInt(item.price - coins)} yetishmaydi)`;
+    disabled = true;
+  } else {
+    cta = `${icon('coins')} <span>${formatInt(item.price)} tanga</span>`;
+    small = `${meta.short} · sotib olish`;
+  }
+  return `<button type="button" class="shop-item${cls}" data-shop-item="${esc(item.id)}" data-shop-do="${
+    !account ? 'login' : owned ? (isEquipped ? '' : 'equip') : 'buy'
+  }" ${disabled || (!account ? false : isEquipped) ? 'disabled' : ''} aria-pressed="${isEquipped}" title="${esc(item.desc)}">
+    <span class="shop-item-swatch" style="--sw:${esc(item.swatch)}" aria-hidden="true"><i></i></span>
+    <span class="shop-item-text"><b>${esc(item.name)}</b><small>${esc(small)}</small></span>
+    <span class="shop-item-cta">${cta}</span>
+  </button>`;
+}
+
+function renderShopDock(force = false) {
+  const dock = $('#shop-dock');
+  const screen = $('#lobby-screen');
+  if (!dock) return;
+  const game = state.lastGameState;
+  const self = localPlayerOf(game);
+  const playing = Boolean(game && game.phase === 'playing' && self);
+  const visible = Boolean(playing && state.shopInHouse && !state.gamePanel);
+  if (dock.hidden === visible) dock.hidden = !visible;
+  if (screen) screen.classList.toggle('shop-open', visible);
+  if (!visible) {
+    state.shopSig = '';
+    return;
+  }
+  const category = state.shopZone || null;
+  const account = state.account;
+  const coins = Math.round(Number(account?.coins) || 0);
+  const ownedSet = new Set(Array.isArray(account?.owned) ? account.owned : []);
+  const equipped = account?.equipped || null;
+  const busy = Boolean(state.shopBusy);
+  const sig = JSON.stringify({
+    c: category,
+    id: account?.id || '',
+    coins,
+    owned: [...ownedSet].sort(),
+    equipped,
+    busy,
+  });
+  if (!force && sig === state.shopSig) return;
+  state.shopSig = sig;
+
+  const meta = category ? shopCategoryMeta(category) : null;
+  const catEl = $('#shop-dock-cat');
+  if (catEl) {
+    catEl.innerHTML = meta
+      ? `${icon(meta.icon)} <span>${esc(meta.name)} tokchasi</span>`
+      : `${icon('store')} <span>Tokchalar orasida</span>`;
+  }
+  const walletEl = $('#shop-dock-wallet');
+  if (walletEl) {
+    walletEl.innerHTML = account
+      ? `<span class="shop-wallet-chip" title="Hisob tangalari">${icon('coins')} <b>${formatInt(coins)}</b> tanga</span>`
+      : `<button type="button" class="shop-wallet-login" data-shop-login>${icon('key')} <span>Tanga uchun kirish</span></button>`;
+  }
+  const hintEl = $('#shop-dock-hint');
+  const track = $('#shop-dock-track');
+  if (hintEl) {
+    if (!category) {
+      hintEl.hidden = false;
+      hintEl.innerHTML = `${icon('info')} <span>Tokcha oldiga boring: orqada — bosh kiyimlar, o‘ngda — kiyimlar, chapda — ranglar.</span>`;
+    } else {
+      hintEl.hidden = true;
+      hintEl.textContent = '';
+    }
+  }
+  if (track) {
+    if (!category) {
+      track.hidden = true;
+      track.innerHTML = '';
+      track.dataset.category = '';
+    } else {
+      track.hidden = false;
+      track.dataset.category = category;
+      track.innerHTML = cosmeticsForSlot(category)
+        .map((item) => shopItemCardHtml(item, { ownedSet, equipped, account }))
+        .join('');
+    }
+  }
+  if (category && category !== shopLastCategory) playSfx('pop');
+  shopLastCategory = category;
+}
+
+async function shopRequest(kind, path, itemId) {
+  if (state.room?.started && socket.connected) {
+    return request(kind, { itemId, accountToken: state.accountToken || undefined });
+  }
+  return apiRequest(path, { method: 'POST', body: { itemId } });
+}
+
+function animateShopFly(sourceEl, item) {
+  const layer = $('#shop-fly-layer');
+  const world = state.world;
+  if (!layer || !world || typeof world.projectShopShelf !== 'function') return;
+  const layerRect = layer.getBoundingClientRect();
+  if (!layerRect.width || !layerRect.height) return;
+  const target = item.slot === 'color' ? 'color' : item.slot;
+  const proj = world.projectShopShelf(target === 'color' ? 'color' : item.slot);
+  const sourceRect = sourceEl && sourceEl.isConnected ? sourceEl.getBoundingClientRect() : null;
+  const sx = sourceRect
+    ? sourceRect.left + sourceRect.width / 2 - layerRect.left
+    : layerRect.width / 2;
+  const sy = sourceRect
+    ? sourceRect.top + sourceRect.height / 2 - layerRect.top
+    : layerRect.height - 90;
+  let tx = layerRect.width / 2;
+  let ty = layerRect.height * 0.4;
+  if (proj && Number.isFinite(proj.x) && Number.isFinite(proj.y)) {
+    if (proj.visible) {
+      tx = proj.x - layerRect.left;
+      ty = proj.y - layerRect.top;
+    } else {
+      return;
+    }
+  }
+  const meta = shopCategoryMeta(item.slot);
+  const chip = document.createElement('div');
+  chip.className = 'shop-fly-chip';
+  chip.style.setProperty('--sw', item.swatch || '#ffc531');
+  chip.innerHTML = `${icon(meta.icon)}<b>${esc(item.name)}</b>`;
+  layer.appendChild(chip);
+  chip.style.transform = `translate(${sx - 36}px, ${sy - 20}px) scale(1)`;
+  void chip.offsetWidth;
+  chip.style.transform = `translate(${tx - 36}px, ${ty - 20}px) scale(0.32) rotate(16deg)`;
+  chip.style.opacity = '0.15';
+  const burst = document.createElement('span');
+  burst.className = 'shop-fly-burst';
+  burst.style.left = `${tx}px`;
+  burst.style.top = `${ty}px`;
+  layer.appendChild(burst);
+  window.setTimeout(() => chip.remove(), 820);
+  window.setTimeout(() => burst.remove(), 980);
+}
+
+async function shopAction(itemId, action, sourceEl) {
+  if (state.shopBusy) return;
+  const item = COSMETIC_BY_ID[itemId];
+  if (!item) return;
+  if (action === 'login' || !state.account) {
+    openAccountModal();
+    return;
+  }
+  const zone = state.shopZone;
+  if (!zone || zone !== item.slot) {
+    toast('Tegishli tokcha oldiga boring.', 'info');
+    return;
+  }
+  if (action !== 'buy' && action !== 'equip') return;
+  state.shopBusy = true;
+  renderShopDock(true);
+  try {
+    let account = state.account;
+    if (action === 'buy') {
+      const res = await shopRequest('shop:purchase', '/api/shop/purchase', item.id);
+      account = res.account || account;
+      let equippedNow = false;
+      try {
+        const eq = await shopRequest('shop:equip', '/api/shop/equip', item.id);
+        account = eq.account || account;
+        equippedNow = true;
+      } catch {
+        // kiyish keyinroq ham mumkin
+      }
+      applyAccount(account);
+      playSfx('success');
+      toast(
+        `"${item.name}" sotib olindi${item.price > 0 ? ` — −${formatInt(item.price)} tanga` : ''}${equippedNow ? ' va kiyildi' : ''}!`,
+        'success',
+        2800
+      );
+      animateShopFly(sourceEl, item);
+      window.setTimeout(() => {
+        state.world?.placeShopItem?.(item.slot, item.id);
+      }, 420);
+    } else {
+      const res = await shopRequest('shop:equip', '/api/shop/equip', item.id);
+      applyAccount(res.account || account);
+      playSfx('pop');
+      toast(`"${item.name}" kiyildi!`, 'success', 2000);
+      state.world?.placeShopItem?.(item.slot, item.id);
+    }
+  } catch (err) {
+    playSfx('error');
+    if (err.code === 'SESSION_EXPIRED' || err.code === 'NOT_AUTHENTICATED') {
+      clearAccountLocal();
+      syncAccountUi();
+      openAccountModal();
+    } else if (err.code === 'ALREADY_OWNED') {
+      // Egalik eskirgan bo‘lsa hisobni yangilaymiz
+      refreshAccountFromToken();
+    }
+    toast(extractError(err), 'error');
+  } finally {
+    state.shopBusy = false;
+    renderShopDock(true);
+  }
+}
+
+function profileFromDraftForAccount() {
+  const draft = state.profileDraft || state.profile;
+  if (!draft) return null;
+  const { errors, firstName, lastName } = validateProfileFields(draft.firstName, draft.lastName);
+  setProfileFieldError('firstName', errors.firstName || '');
+  setProfileFieldError('lastName', errors.lastName || '');
+  if (errors.firstName || errors.lastName || !draft.avatar) return null;
+  return { firstName, lastName, avatar: draft.avatar };
+}
+
+async function handleAccountAction(action, container, btn) {
+  if (action === 'leaderboard') {
+    openLeaderboardModal();
+    return;
+  }
+  if (action === 'open-account') {
+    openAccountModal();
+    return;
+  }
+  if (action === 'logout') {
+    const token = state.accountToken;
+    clearAccountLocal();
+    syncAccountUi();
+    playSfx('tap');
+    toast('Hisobdan chiqdingiz. Mehmon sifatida davom etishingiz mumkin.', 'info');
+    if (state.room && socket.connected) {
+      try {
+        await request('account:unlink', {});
+      } catch {
+        // xona holati baribir keyingi yangilanishda keladi
+      }
+    }
+    if (token) {
+      try {
+        await apiRequest('/api/account/logout', { method: 'POST', token });
+      } catch {
+        // token baribir mahalliy tozalandi
+      }
+    }
+    return;
+  }
+  if (action !== 'login' && action !== 'register') return;
+  const form = container || btn?.closest('form') || btn?.closest('#profile-account');
+  if (!form || form.classList.contains('is-busy')) return;
+  const usernameEl = form.querySelector('input[name="username"]');
+  const passwordEl = form.querySelector('input[name="password"]');
+  const errEl = form.querySelector('.form-error');
+  const username = usernameEl ? usernameEl.value.trim().toLowerCase() : '';
+  const password = passwordEl ? passwordEl.value : '';
+  if (errEl) errEl.textContent = '';
+  if (!username) {
+    if (errEl) errEl.textContent = 'Foydalanuvchi nomini kiriting.';
+    usernameEl?.focus();
+    return;
+  }
+  if (!password) {
+    if (errEl) errEl.textContent = 'Parolni kiriting.';
+    passwordEl?.focus();
+    return;
+  }
+  let profile = null;
+  if (action === 'register') {
+    if (form.id === 'profile-account-form') {
+      profile = profileFromDraftForAccount();
+      if (!profile) {
+        if (errEl) errEl.textContent = 'Ro‘yxatdan o‘tishdan oldin ism, familiya va rasmni to‘ldiring.';
+        toast('Ism, familiya va rasmni to‘ldiring.', 'error');
+        return;
+      }
+    } else {
+      profile = state.profile;
+      if (!profile) {
+        if (errEl) errEl.textContent = 'Avval profilingizni saqlang.';
+        return;
+      }
+    }
+  }
+  const buttons = $$('button[data-account-action]', form);
+  buttons.forEach((b) => {
+    b.disabled = true;
+  });
+  form.classList.add('is-busy');
+  try {
+    const path = action === 'register' ? '/api/account/register' : '/api/account/login';
+    const body =
+      action === 'register' ? { username, password, profile } : { username, password };
+    const res = await apiRequest(path, { method: 'POST', body, token: '' });
+    applyAccount(res.account, res.token);
+    // Agar foydalanuvchi xona ichida bo‘lsa, mehmon o‘rnini darhol hisobga bog‘laymiz.
+    if (state.room && socket.connected && state.view === 'lobby') {
+      try {
+        await request('account:link', { accountToken: state.accountToken });
+      } catch {
+        // o‘yin davom etaveradi
+      }
+    }
+    if (form.closest('#modal-root')) closeModal({ silent: true });
+    playSfx('success');
+    const name = res.account.username;
+    if (state.view === 'profile') {
+      state.profileMode = 'create';
+      showRooms();
+    } else {
+      syncAccountUi();
+      renderShopDock(true);
+    }
+    toast(
+      action === 'register'
+        ? `Hisob yaratildi: @${name}. Endi tanga va reyting saqlanadi!`
+        : `Xush kelibsiz, @${name}!`,
+      'success'
+    );
+    return true;
+  } catch (err) {
+    playSfx('error');
+    if (errEl) errEl.textContent = extractError(err);
+    else toast(extractError(err), 'error');
+    return false;
+  } finally {
+    buttons.forEach((b) => {
+      b.disabled = false;
+    });
+    form.classList.remove('is-busy');
+  }
+}
+
+function openAccountModal({ onDone = null } = {}) {
+  openModal(`<div class="modal-backdrop">
+    <div class="modal-card account-modal" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+      <div class="modal-head">
+        <div>
+          <span class="step-chip">${icon('user')} Hisob</span>
+          <h2 id="account-modal-title">Hisobingizga kiring</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Yopish">${icon('x')}</button>
+      </div>
+      <p class="muted">Hisob bilan tangalar, reyting, top-50 jadvali va Moda uyidagi xaridlar saqlanadi. Mehmon sifatida ham o‘ynash mumkin.</p>
+      <form id="account-modal-form" class="account-form" novalidate autocomplete="on">
+        <label class="field" for="modal-account-username">
+          <span>Foydalanuvchi nomi</span>
+          <input id="modal-account-username" name="username" type="text" maxlength="${CONFIG.account.usernameMax}" placeholder="masalan: aziz_savdogar" autocomplete="username" autocapitalize="none" spellcheck="false" data-autofocus>
+        </label>
+        <label class="field" for="modal-account-password">
+          <span>Parol</span>
+          <input id="modal-account-password" name="password" type="password" maxlength="${CONFIG.account.passwordMax}" placeholder="Kamida ${CONFIG.account.passwordMin} belgi" autocomplete="current-password">
+        </label>
+        <p class="form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Bekor qilish</button>
+          <button type="button" class="btn btn-ghost" data-account-action="register">${icon('plus')} Ro‘yxatdan o‘tish</button>
+          <button type="submit" class="btn btn-primary" data-account-action="login">${icon('key')} Kirish</button>
+        </div>
+        <p class="account-note">${icon('info')} <span>Ro‘yxatdan o‘tishda joriy profilingiz (ism, familiya, rasm) hisobingizga saqlanadi.</span></p>
+      </form>
+    </div>
+  </div>`);
+  if (typeof onDone === 'function') {
+    const prev = currentModal?.onClose;
+    if (currentModal) {
+      currentModal.onClose = () => {
+        try {
+          prev?.();
+        } catch {
+          // e’tiborsiz
+        }
+        onDone();
+      };
+    }
+  }
+}
+
+async function loadLeaderboardInto(selector) {
+  const target = $(selector);
+  if (!target) return;
+  target.innerHTML = `<div class="lb-loading"><span class="spinner dark" aria-hidden="true"></span><span>Reyting yuklanmoqda…</span></div>`;
+  try {
+    const res = await apiRequest('/api/leaderboard', { token: state.accountToken || '' });
+    const still = $(selector);
+    if (still) still.innerHTML = leaderboardHtml(res, state.account?.id || null);
+  } catch (err) {
+    const still = $(selector);
+    if (!still) return;
+    still.innerHTML = `<div class="lb-error">${icon('info')}<strong>${esc(extractError(err))}</strong><button type="button" class="btn btn-primary btn-sm" id="lb-retry-btn">${icon('refresh')} Qayta urinish</button></div>`;
+    const retry = $('#lb-retry-btn');
+    if (retry) retry.addEventListener('click', () => loadLeaderboardInto(selector));
+  }
+}
+
+async function openLeaderboardModal() {
+  openModal(`<div class="modal-backdrop">
+    <div class="modal-card leaderboard-modal" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+      <div class="modal-head">
+        <div>
+          <span class="step-chip">${icon('trophy')} Top-50</span>
+          <h2 id="lb-title">Bozor Qirollari reytingi</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Yopish">${icon('x')}</button>
+      </div>
+      <div class="lb-body" id="leaderboard-body"></div>
+    </div>
+  </div>`);
+  playSfx('pop');
+  await loadLeaderboardInto('#leaderboard-body');
+}
+
+// Hisob amallari (kirish, ro‘yxatdan o‘tish, chiqish, reyting) — barcha ekranlar uchun bitta delegatsiya.
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const actionEl = target.closest('[data-account-action]');
+  if (!actionEl || actionEl.disabled) return;
+  const form = actionEl.closest('form.account-form');
+  if (form) event.preventDefault();
+  handleAccountAction(actionEl.dataset.accountAction, form, actionEl);
+});
+
+document.addEventListener('submit', (event) => {
+  const form = event.target instanceof Element ? event.target.closest('form.account-form') : null;
+  if (!form) return;
+  event.preventDefault();
+  const submitter = event.submitter instanceof Element ? event.submitter : null;
+  const action = submitter?.dataset?.accountAction || 'login';
+  if (action !== 'login' && action !== 'register') return;
+  handleAccountAction(action, form, submitter);
+});
 
 // ============================================================
 // Toast / modal / clipboard
@@ -326,7 +944,7 @@ function showProfile(mode = 'create') {
       avatar: `preset:${Math.floor(Math.random() * PRESET_COUNT)}`,
     };
   }
-  app.innerHTML = profileScreen({ mode, draft: state.profileDraft });
+  app.innerHTML = profileScreen({ mode, draft: state.profileDraft, account: state.account });
   bindProfileView();
 }
 
@@ -415,7 +1033,19 @@ function bindProfileView() {
       return;
     }
     const wasEdit = state.profileMode === 'edit';
-    state.profile = saveProfile({ firstName, lastName, avatar });
+    const savedProfile = saveProfile({ firstName, lastName, avatar });
+    state.profile = savedProfile;
+    if (state.account) {
+      try {
+        const res = await apiRequest('/api/account/profile', {
+          method: 'PUT',
+          body: { profile: savedProfile },
+        });
+        if (res.account) state.account = res.account;
+      } catch (err) {
+        toast(extractError(err), 'error');
+      }
+    }
     state.profileMode = 'create';
     showRooms();
     if (wasEdit) {
@@ -443,14 +1073,9 @@ function showRooms() {
   state.actionPending = false;
   state.chatAutoScroll = true;
   state.lastGameState = null;
-  app.innerHTML = roomsScreen(socket.connected);
-  const profile = state.profile;
-  if (profile) {
-    const avatar = $('#profile-chip-avatar');
-    const name = $('#profile-chip-name');
-    if (avatar) avatar.src = avatarSrc(profile.avatar);
-    if (name) name.textContent = fullName(profile);
-  }
+  app.innerHTML = roomsScreen(socket.connected, state.account);
+  refreshProfileChip();
+  syncAccountUi();
   updateConnectionUi();
   updateRoomsList();
   bindRoomsView();
@@ -499,7 +1124,7 @@ function bindRoomsView() {
       const btn = joinForm.querySelector('button[type="submit"]');
       if (btn) btn.disabled = true;
       try {
-        const res = await request('room:join', { code, profile: state.profile });
+        const res = await request('room:join', { code, profile: state.profile, accountToken: state.accountToken || undefined });
         consumeInvite();
         enterLobby(res.room, res.playerId, { token: res.token });
       } catch (err) {
@@ -544,7 +1169,7 @@ async function handleRoomCardClick(code) {
     return;
   }
   try {
-    const res = await request('room:join', { code, profile: state.profile });
+    const res = await request('room:join', { code, profile: state.profile, accountToken: state.accountToken || undefined });
     consumeInvite();
     enterLobby(res.room, res.playerId, { token: res.token });
   } catch (err) {
@@ -563,7 +1188,7 @@ async function processPendingInvite() {
   state.inviteProcessing = true;
   const roomName = findRoomName(code);
   try {
-    const res = await request('room:join', { code, profile: state.profile });
+    const res = await request('room:join', { code, profile: state.profile, accountToken: state.accountToken || undefined });
     consumeInvite();
     enterLobby(res.room, res.playerId, { token: res.token });
   } catch (err) {
@@ -682,6 +1307,7 @@ function openCreateModal() {
         password: password || undefined,
         playerCount,
         profile: state.profile,
+        accountToken: state.accountToken || undefined,
       });
       closeModal({ silent: true });
       enterLobby(res.room, res.playerId, { token: res.token });
@@ -740,7 +1366,7 @@ function openPasswordModal({ code, roomName = '' }) {
     }
     setFormBusy(form, true);
     try {
-      const res = await request('room:join', { code, password, profile: state.profile });
+      const res = await request('room:join', { code, password, profile: state.profile, accountToken: state.accountToken || undefined });
       closeModal({ silent: true });
       consumeInvite();
       enterLobby(res.room, res.playerId, { token: res.token });
@@ -849,6 +1475,8 @@ function gameRoster(room) {
     isBot: Boolean(p.isBot),
     isHost: p.id === room.hostId,
     connected: p.connected !== false,
+    account: Boolean(p.account),
+    equipped: p.equipped || null,
   }));
 }
 
@@ -975,6 +1603,7 @@ async function initGameWorld(room) {
   state.world = world;
   const current = state.room;
   world.setPlayers(gameRoster(current));
+  world.setShopInventory?.(state.account?.owned || [], state.account?.equipped || null);
   if (current.game && Array.isArray(current.game.players)) world.applyServerState(current.game);
   if (state.lastGameState && state.lastGameState.code === code) world.applyServerState(state.lastGameState);
   world.start();
@@ -1475,7 +2104,7 @@ function renderGameResults(game) {
   const rankings = Array.isArray(game.rankings) ? game.rankings : [];
   const winner = game.winner || rankings[0] || null;
   const host = state.room?.hostId === state.playerId;
-  const sig = JSON.stringify({ r: rankings, w: winner, host });
+  const sig = JSON.stringify({ r: rankings, w: winner, host, acct: Boolean(state.account) });
   if (sig !== state.gameResultsSig) {
     state.gameResultsSig = sig;
     const winnerName = winner ? `${winner.firstName || ''} ${winner.lastName || ''}`.trim() || 'G‘olib' : 'G‘olib';
@@ -1490,12 +2119,22 @@ function renderGameResults(game) {
         const tags = `${isSelf ? '<span class="results-tag tag-you">Siz</span>' : ''}${
           r.isBot ? '<span class="results-tag tag-bot">Bot</span>' : ''
         }`;
+        const reward = r.reward && typeof r.reward === 'object' ? r.reward : null;
+        let rewardHtml = '';
+        if (reward && (Number(reward.coins) > 0 || Number(reward.rating) > 0)) {
+          rewardHtml = `<span class="results-reward">${icon('coins')} +${formatInt(reward.coins || 0)} tanga · ${icon(
+            'trophy'
+          )} +${formatInt(reward.rating || 0)} reyting${reward.low ? ' · botlarga qarshi' : ''}</span>`;
+        } else if (isSelf && !r.isBot && !state.account) {
+          rewardHtml = `<span class="results-reward is-guest">${icon('key')} Tanga va reyting olish uchun hisobga kiring</span>`;
+        }
         return `<li class="results-row${isWinner ? ' is-winner' : ''}${isSelf ? ' is-self' : ''}">
           <span class="results-place" aria-label="${rank}-o‘rin">${place}</span>
           <img class="results-avatar" src="${esc(avatarSrc(r.avatar))}" alt="" draggable="false">
           <div class="results-who">
             <span class="results-name">${esc(name)} ${tags}</span>
             <span class="results-detail">Savdo: ${formatSom(r.sales || 0)} · Sotilgan: ${Math.round(Number(r.units) || 0)} dona</span>
+            ${rewardHtml}
           </div>
           <strong class="results-money">${formatSom(r.money || 0)}<small>${Math.round(Number(r.stockUnits) || 0)} dona zaxira</small></strong>
         </li>`;
@@ -1559,6 +2198,9 @@ function updateStage3Ui(gameArg) {
       // e’tiborsiz
     }
     state.nearInteraction = null;
+    state.shopInHouse = false;
+    state.shopZone = null;
+    renderShopDock(true);
     renderGameResults(game);
     if (state.resultsShownFor !== state.room.code) {
       state.resultsShownFor = state.room.code;
@@ -1572,6 +2214,19 @@ function updateStage3Ui(gameArg) {
   const resultsEl = $('#game-results');
   if (resultsEl && !resultsEl.hidden) resultsEl.hidden = true;
   if (!self) return;
+
+  // 6-bosqich: Moda uyi ichida va tokcha zonasi oldida ekanini aniqlaymiz.
+  const selfX = Number(self.x);
+  const selfZ = Number(self.z);
+  const inHouse = Boolean(playing && isInsideFashionHouse(selfX, selfZ));
+  const zone = inHouse ? fashionShelfCategoryAt(selfX, selfZ) : null;
+  if (inHouse && !state.shopInHouse && !state.shopTutorialShown) {
+    state.shopTutorialShown = true;
+    toast('Moda uyiga xush kelibsiz! Tokcha oldiga borib, buyumni tanlang.', 'info', 3000);
+  }
+  state.shopInHouse = inHouse;
+  state.shopZone = zone;
+  if (inHouse && zone) state.shopCategory = zone;
 
   const interaction = nearContextOf(game, self).interaction;
   state.nearInteraction = interaction;
@@ -1634,6 +2289,7 @@ function updateStage3Ui(gameArg) {
   }
 
   renderGamePanel(false);
+  renderShopDock(false);
 }
 
 function playGameWelcome() {
@@ -1692,6 +2348,13 @@ function mountGameScreen(room, playerId) {
   state.lastGameState = room.game
     ? { ...room.game, code: room.code, serverNow: room.serverNow || Date.now() }
     : null;
+  state.shopInHouse = false;
+  state.shopZone = null;
+  state.shopSig = '';
+  state.shopBusy = false;
+  state.shopTutorialShown = false;
+  state.gameResultsSig = '';
+  shopLastCategory = null;
   state.worldCode = room.code;
   state.chatAutoScroll = true;
   state.serverOffset = (room.serverNow || Date.now()) - Date.now();
@@ -1941,6 +2604,16 @@ function bindLobbyView() {
     }
     if (target.closest('#results-exit-btn')) {
       confirmLeaveGame();
+      return;
+    }
+    if (target.closest('[data-shop-login]')) {
+      openAccountModal();
+      return;
+    }
+    const shopItem = target.closest('[data-shop-item]');
+    if (shopItem) {
+      if (shopItem.disabled || shopItem.classList.contains('is-equipped')) return;
+      shopAction(shopItem.dataset.shopItem, shopItem.dataset.shopDo || '', shopItem);
       return;
     }
     const buyBtn = target.closest('[data-buy-product]');
@@ -2371,6 +3044,22 @@ socket.on('disconnect', () => {
   updateConnectionUi();
 });
 
+// 6-bosqich: server hisobga mukofot qo‘shganda (o‘yin yakunida) darhol yangilanadi.
+socket.on('account:update', (payload) => {
+  const account = payload && payload.account;
+  if (!account || typeof account.id !== 'string') return;
+  const prev = state.account;
+  const sameAccount = prev && prev.id === account.id;
+  applyAccount(account);
+  if (!sameAccount) return;
+  const coinsDelta = Math.max(0, Math.round(Number(account.coins) || 0) - Math.round(Number(prev.coins) || 0));
+  const ratingDelta = Math.max(0, Math.round(Number(account.rating) || 0) - Math.round(Number(prev.rating) || 0));
+  if (coinsDelta > 0 || ratingDelta > 0) {
+    toast(`Mukofot: +${formatInt(coinsDelta)} tanga, +${formatInt(ratingDelta)} reyting`, 'success', 3400);
+    playSfx('success');
+  }
+});
+
 socket.on('connect_error', () => {
   state.connectFailed = true;
   updateConnectionUi();
@@ -2468,6 +3157,8 @@ window.setInterval(() => {
 
 function init() {
   installTapSounds();
+  // Hisob tokeni bo‘lsa, avval uni tekshirib hisobni yuklaymiz (mehmon bo‘lsa ham o‘yin davom etadi).
+  refreshAccountFromToken();
   if (!state.profile) {
     clearSession();
     state.session = null;

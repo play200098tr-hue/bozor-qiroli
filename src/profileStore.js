@@ -190,6 +190,35 @@ export async function imageFileToAvatar(file) {
   }
 }
 
+const TOKEN_KEY = CONFIG.account.tokenStorageKey;
+
+/** 6-bosqich: hisob sessiyasi tokeni (faqat shu qurilmada saqlanadi). */
+export function loadAccountToken() {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    return typeof token === 'string' && token.length >= 20 ? token : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveAccountToken(token) {
+  try {
+    if (typeof token === 'string' && token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ba’zi brauzerlarda xotira yopiq bo‘lishi mumkin
+  }
+}
+
+export function clearAccountToken() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // e’tiborsiz
+  }
+}
+
 export function profileAvatar(profile) {
   return avatarSrc(profile?.avatar);
 }

@@ -6,7 +6,7 @@ import { buildSkyline } from './skyline.js';
 
 export function buildScenery(w) {
   const ground = buildGround(w);
-  buildBuildings(w);
+  const buildings = buildBuildings(w);
   const sky = buildSkyline(w);
 
   return {
@@ -14,5 +14,6 @@ export function buildScenery(w) {
       ground.animate(t);
       if (sky.cloudGroup) sky.cloudGroup.rotation.y = t * 0.0035;
     },
+    fashionHouse: buildings.fashionHouse,
   };
 }

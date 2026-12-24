@@ -14,3 +14,7 @@
         value: 22.12.0
       - key: NODE_ENV
         value: production
+      # 6-bosqich: doimiy hisoblar uchun Supabase Postgres (Session pooler) ulanish satri.
+      # Qiymatni Render dashboard'ida (Environment) qo'lda kiriting — repoga yozmang.
+      - key: DATABASE_URL
+        sync: false

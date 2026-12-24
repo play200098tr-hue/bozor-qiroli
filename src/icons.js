@@ -33,6 +33,11 @@ const PATHS = {
   tag: '<path d="M20.6 13.4 12.4 21.6a2 2 0 0 1-2.8 0L3 15V8a2 2 0 0 1 2-2h7l8.6 8.6a2 2 0 0 1 0 2.8Z"/><circle cx="8" cy="8.6" r="1.4"/>',
   box: '<path d="m3 7.5 9-4.5 9 4.5-9 4.5Z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/>',
   medal: '<circle cx="12" cy="15" r="5"/><path d="m8.5 10.5-2-7h11l-2 7"/><path d="M12 13v4"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2.2-1 2.2-2 0-1.2-1-1.8-1-2.8 0-.8.6-1.4 1.5-1.4H17a4 4 0 0 0 4-4c0-4.4-4-7.8-9-7.8Z"/><circle cx="7.8" cy="10.6" r="1" fill="currentColor" stroke="none"/><circle cx="10.6" cy="7.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="7.8" r="1" fill="currentColor" stroke="none"/>',
+  shirt: '<path d="M8.5 4 4 6.5 2.5 11 6 12.5V20h12v-7.5l3.5-1.5L20 6.5 15.5 4a3.5 3.5 0 0 1-7 0Z"/>',
+  hat: '<path d="M5 15c0-5 2.8-9 7-9s7 4 7 9"/><path d="M2.5 15.5c2 2.2 5.2 3.2 9.5 3.2s7.5-1 9.5-3.2"/><path d="M9.5 15.8c.8-1.2 1.6-1.8 2.5-1.8s1.7.6 2.5 1.8"/>',
+  trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 14v4M8.5 21h7M10 18h4"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/>',
 };
 
 export function icon(name, className = '') {

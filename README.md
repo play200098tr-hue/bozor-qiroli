@@ -6,11 +6,11 @@ Mobil brauzer uchun **2–4 o‘yinchi** onlayn savdo simulyatori: do‘stlaring
 - **Server:** Node.js + Express + Socket.IO. Xona holati, 3D ko‘chadagi joylashuv, harakat, pul, ombor, taymer va natijalar faqat serverda hisoblanadi.
 - **Til:** butun interfeys, tugmalar va xatolar — o‘zbek lotin yozuvida.
 - **Ko‘rinish:** yorqin multfilm bozori uslubi — iliq palitra, yumaloq shrift, katta 3D tugmalar, ikonkalar, yumshoq animatsiyalar va WebAudio bosish tovushlari (tashqi rasm/shrift/audio fayllarsiz).
-- **Holat:** **3-bosqich tugallandi** (profil + xonalar + lobbi + 3D bozor ko‘chasi + auktsion, rastalar, narxlar, NPC xaridorlar, 7 kunlik musobaqa va g‘olib ekrani). Keyingi bosqichlar pastda.
+- **Holat:** **6-bosqich tugallandi** (doimiy hisoblar, Supabase Postgres, tangalar, reyting va top-50, ichiga kirib bo‘ladigan 3D «Moda uyi» do‘koni). 1–3-bosqich o‘yinlari o‘zgarishsiz ishlaydi.
 
 ---
 
-## 1. Hozir nima ishlaydi (1–3-bosqich)
+## 1. Hozir nima ishlaydi (1–6-bosqich)
 
 ### Profil
 - Ism (2–20 belgi) va familiya (2–24 belgi) kiritiladi; xatolar maydon ostida o‘zbekcha ko‘rsatiladi.
@@ -59,8 +59,19 @@ Mobil brauzer uchun **2–4 o‘yinchi** onlayn savdo simulyatori: do‘stlaring
 - **Panel va natijalar:** auktsion/rasta paneli modal emas — yurib ketishingiz bilan yopiladi; **Esc** ham yopadi. O‘yin tugagach barcha boshqaruv yashirilib, **g‘olib va yakuniy reyting** ekrani chiqadi (savdo tushumi, sotilgan dona, zaxira va pul), u yerdan xonani yopish/chiqish mumkin.
 - **Server vakolati:** pul, ombor, tokcha, narxlar, auktsion lotlari, xaridorlar, kunlar va g‘olib faqat serverda hisoblanadi (`game:auction:buy`, `game:stall:stock`, `game:stall:price`, `game:sale`). Amallar masofa va egalik bo‘yicha tekshiriladi; server `market.js` dagi umumiy qoidalardan foydalanadi.
 
+### Hisoblar, tangalar, reyting va Moda uyi (6-bosqich)
+
+- **Hisob (ixtiyoriy):** foydalanuvchi nomi (3–20 belgi: harflar, raqamlar, `_`) va parol (6–64 belgi) bilan ro‘yxatdan o‘tish/kirish mumkin. Mehmon bo‘lib o‘ynash avvalgidek qoladi. Hisob ochilganda joriy ism, familiya va rasm profil sifatida hisobga saqlanadi; profilni keyin tahrirlash ham hisobga yoziladi.
+- **Parol va sessiya:** parollar serverda `scrypt` xesh + tuz bilan saqlanadi, ochiq parol hech qayerda yo‘q. Sessiya tokeni 30 kun amal qiladi, bazada faqat uning xeshi saqlanadi; brauzerda token `localStorage`da turadi va keyingi tashrifda hisob avtomatik tiklanadi. O‘yin paytida hisobga kirsangiz, hozirgi o‘yinchi darhol hisobga bog‘lanadi; hisobdan chiqsangiz — uziladi.
+- **Ma’lumotlar bazasi:** bepul **Supabase Postgres** (`DATABASE_URL` muhit o‘zgaruvchisi orqali, faqat Render serverida). Server ishga tushganda `bq_accounts`, `bq_sessions`, `bq_inventory` jadvallarini o‘zi yaratadi. `DATABASE_URL` berilmasa (masalan, lokal testlarda) hisoblar xotirada ishlaydi va `/api/health` buni `accounts: "memory"` bilan ko‘rsatadi. Kalitlar mijoz kodida ham, repoda ham yo‘q.
+- **Tangalar:** o‘yin pulidan (`so‘m`) butunlay alohida. Tangalar faqat serverda, o‘yin tugagach bir marta beriladi: 1–4-o‘rinlar uchun `config.js` dagi `rewards` bo‘yicha (g‘olibga ko‘proq). Agar o‘yinda faqat bitta odam bo‘lsa (qolganlari bot), tanga va reyting juda kam beriladi. Mehmonlar va botlar tanga olmaydi.
+- **Reyting va top-50:** har bir yakunlangan o‘yin uchun o‘rin bo‘yicha reyting ballari qo‘shiladi; o‘yinlar soni, g‘alabalar, top-3, eng yaxshi o‘rin va yig‘ilgan tangalar statistika sifatida saqlanadi. **Reyting** tugmasi top-50 jadvalini, jami hisoblar sonini va o‘z o‘rningizni ko‘rsatadi (top-50 dan tashqarida bo‘lsangiz ham).
+- **Moda uyi (4-do‘kon):** xaritadagi to‘rtinchi do‘kon endi ro‘yxat/modal emas — **ichiga kirib bo‘ladigan 3D do‘kon**. Eshikdan kirib, tokchalar oldiga yurasiz: orqa devorda — bosh kiyimlar (do‘ppi, salla, qalpoq, toj, olma), o‘ngda — kiyimlar (chapan, kashta, kostyum, xalat), chapda — 6 xil rang palitrasi. Tokcha oldida turganingizda ekran pastida **inventar peshtaxtasi** chiqadi: faqat shu tokcha buyumlari, narxi, egalik/kiyilgan holati va tanga balansi. Xarid qilinganda yangi buyum tokchaga sakrab tushadi va qahramon darhol kiyadi; egalikdagi buyumlar tokchada ko‘rinadi, kiyilgani yorqinroq turadi.
+- **Server vakolati (Moda uyi):** `shop:purchase` va `shop:equip` amallari faqat o‘yin paytida, **Moda uyi ichida** va **aynan shu buyumning tokchasi zonasi oldida** bajariladi; narx va tanga serverda hisoblanadi. Tashqaridan, boshqa tokchadan yoki yetarli tanga bo‘lmasa — rad etiladi. HTTP `/api/shop/*` faqat xonadan tashqarida (masalan, profilda) zaxira yo‘l sifatida qoladi.
+- **Kiyim qahramonda:** hisobli o‘yinchilar, shu jumladan botlar ham Moda uyi buyumlari bilan 3D sahnada yuradi; boshqa o‘yinchilar kiyim o‘zgarganini darhol ko‘radi.
+
 ### Barcha sozlamalar bitta joyda
-O‘yin balansi, limitlar, kod alifbosi, taymerlar, chat chegaralari va saqlash kalitlari — [`config.js`](config.js) faylida. Server ham, mijoz ham shu faylni o‘qiydi.
+O‘yin balansi, limitlar, kod alifbosi, taymerlar, chat chegaralari, hisob/mukofot qoidalari va saqlash kalitlari — [`config.js`](config.js) faylida. Server ham, mijoz ham shu faylni o‘qiydi. Moda uyi katalogi — [`cosmetics.js`](cosmetics.js), do‘kon geometriyasi — [`world.js`](world.js) (`FASHION_HOUSE`).
 
 ---
 
@@ -97,17 +108,27 @@ npm start                # http://localhost:3001
 
 ## 4. Testlar
 
-### Avtomatik server testlari (12 ta — 1-bosqich, 7 ta — 2-bosqich, 8 ta — 3-bosqich)
+### Avtomatik server testlari (12 ta — 1-bosqich, 7 ta — 2-bosqich, 8 ta — 3-bosqich, 11 ta — 6-bosqich)
 
 ```bash
 npm run test:stage1
 npm run test:stage2
 npm run test:stage3
+npm run test:stage6
 ```
 
 - **1-bosqich testlari** haqiqiy Socket.IO serverini vaqtincha ishga tushiradi (qayta ulanish muddati testda qisqartiriladi) va quyidagilarni tekshiradi: maydon validatsiyasi, parolning hech qayerda oshkor bo‘lmasligi, noto‘g‘ri/to‘g‘ri parol, to‘la xona, chat va uning chegaralari, tayyorlik, faqat egasi boshlashi, boshlangan xonaga kirishni rad etish, xonani yopish, bot qo‘shish/chiqarish, 60 soniyalik joy saqlash va token bilan qaytish, muddat o‘tgach joyning bo‘shashi, xona egasining o‘tishi, xonaning o‘chishi, yollanma botlar bilan to‘ldirish va bir xil tokenni boshqa oynada ishlatish.
 - **2-bosqich testlari** serverni qisqa tick va qisqa ulanish muddati bilan ishga tushirib, 3D harakatni tekshiradi: boshlanganda hamma spawn nuqtalarida turishi va `game:state` tarqalishi (3 xona aniqlikda yaxlitlash), odam kiritmasi tezligi va to‘xtash, `inputTimeoutMs` dan keyin to‘xtash, favvora to‘sig‘i va devor bo‘ylab sirg‘alish, chegara devorlari, kiritma normallashtirilishi (100 emas, 1 tezlik), noto‘g‘ri sonlar va buzuq paketlar, sekundiga 45 kiritma chegarasi, botning 8 nuqta bo‘ylab to‘siqsiz sayri, aloqa uzilganda joy saqlanishi va token bilan qaytganda o‘sha joydan davom etish, xona yopilganda sikl to‘xtashi va resurslar bo‘shashi.
 - **3-bosqich testlari** 2 odamli xonada to‘liq o‘yin kunini tekshiradi: boshlang‘ich pul/rasta/ombor/narx va auktsion lotlari, uzoqdan va begona rastada amal qilishni rad etish, buzuq so‘rovlar xavfsizligi, auktsiondan lot olish va lotning tugashi, tokchaga qo‘yish (qism va to‘liq) hamda to‘la tokcha, narx chegaralari, NPC xaridor kelib sotib olishi va pulning qo‘shilishi, kun almashinuvi va auktsion yangilanishi, 7-kun oxirida reyting/g‘olib va amallarning bloklanishi, bot savdogarning auktsiondan olib sotishi.
+- **6-bosqich testlari** xotira ombori bilan ishlaydi (`DATABASE_URL` talab qilmaydi) va quyidagilarni tekshiradi: `/api/health` hisob ombori rejimi, Moda uyi katalogi, ro‘yxatdan o‘tish validatsiyasi + parol xeshi (ochiq parol yo‘q) + sessiya tokeni, kirish/chiqish va sessiyaning bekor qilinishi, profilni saqlash, HTTP xarid/kiyish qoidalari (tanga, egalik, `NOT_OWNED`, `ALREADY_OWNED`, `NOT_ENOUGH_COINS`), top-50 reyting va mehmon uchun `me=null`, mehmonni `account:link` bilan hisobga bog‘lash, Moda uyi eshigi/ichi/tokcha zonalari va serverning joylashuv bo‘yicha rad etishlari (`TOO_FAR`, `WRONG_SHELF`, `GAME_NOT_RUNNING`, `NOT_AUTHENTICATED`), 7 kunlik o‘yin yakunida tanga/reyting mukofoti (yakka odamga kam, 2 odamga to‘liq, bot/mehmonga yo‘q) hamda Moda uyining 3D geometriyasi (eshikdan kirish, devordan o‘tib bo‘lmasligi).
+
+### Qo‘lda sinash — 6-bosqich (hisob, tangalar, reyting, Moda uyi)
+
+1. Xonalar ekranida yuqoridagi hisob chizig‘ida **Hisobga kirish** yoki **Ro‘yxatdan o‘tish** ni bosing; yangi foydalanuvchi nomi va parol kiriting. Sahifani yangilang — hisob avtomatik tiklanadi.
+2. **Moda uyi** (4-do‘kon)gacha yuring va eshikdan kiring. Pastda inventar peshtaxtasi chiqadi; tokchalar orasida yurganda faqat shu tokcha buyumlari ko‘rinadi.
+3. Tokcha oldida turib buyum sotib oling — tanga yetmasa xabar chiqadi; yetarli bo‘lsa buyum tokchaga tushadi va qahramon kiyadi. Do‘stingizning ekranida ham kiyim yangilanadi.
+4. O‘yin tugagach natijalar ekranida `+tanga · +reyting` mukofotingizni ko‘ring; **Reyting** tugmasida top-50 va o‘z o‘rningizni tekshiring.
+5. Supabase ulangan bo‘lsa, sahifani yangilang yoki boshqa qurilmada kiring — tangalar, reyting, kiyimlar va egalik saqlanib qoladi.
 
 ### Qo‘lda sinash — 1-bosqich (2 ta qurilma yoki 2 ta brauzer oynasi)
 
@@ -167,6 +188,7 @@ git push -u origin main
    - **Instance Type:** `Free` (sinov uchun) yoki `Starter` (doimiy, uxlab qolmaydi)
 4. **Environment Variables** bo‘limida qo‘shing:
    - `NODE_VERSION` = `22.12.0` (yoki undan yuqori, masalan `24.19.0`) — Node 22.12+ talab qilinadi.
+   - `DATABASE_URL` = Supabase Postgres’ning **Session pooler** ulanish satri (6-bosqich; hisoblar, tangalar, reyting va egalikni saqlash uchun). `pooler.supabase.com:5432` manzilini ishlating, oxirida `?sslmode=require` bo‘lsin. Bu **maxfiy** qiymat: faqat Render muhit o‘zgaruvchilariga yoziladi, repoga yoki mijoz kodiga hech qachon qo‘yilmaydi. `DATABASE_URL` berilmasa, sayt ishlayveradi, lekin hisoblar server uxlaganda o‘chib ketadigan xotirada saqlanadi (`/api/health` da `accounts: "memory"`).
    - `PORT` ni **qo‘lda kiritmang**: Render uni avtomatik beradi, server esa `process.env.PORT` ni tinglaydi.
 5. **Create Web Service** → «Deploy» tugmasini bosing. Render `npm install && npm run build` ni bajaradi, so‘ng `npm start` bilan xizmatni ko‘taradi (`0.0.0.0:$PORT`).
 6. Deploy tugagach, yuqorida `https://bozor-qiroli-ja5p.onrender.com` kabi manzil beriladi. `https://<manzil>/api/health` ni ochib `{"ok":true,"rooms":0,...}` javobini ko‘rishingiz kerak.
@@ -187,7 +209,7 @@ Repoda `render.yaml` tayyor: u bepul (`plan: free`) Node veb-xizmatini, `npm ci 
 ### 5.5. Muhim eslatmalar
 
 - **Xizmat bitta nusxada (1 instance) bo‘lsin.** Xonalar hozircha xotirada saqlanadi; bir nechta nusxaga horizontal scaling qilinsa, o‘yinchilar turli serverlarga tushib qolishi mumkin. Keyingi bosqichlarda kerak bo‘lsa, umumiy saqlash (masalan Redis) qo‘shiladi.
-- **Render Free** rejasi ~15 daqiqa harakatsizlikdan keyin xizmatni uxlatadi; uyg‘onganda barcha xonalar yo‘qoladi (profil esa foydalanuvchi telefonida `localStorage`da qoladi). Do‘stlar bilan jiddiy o‘ynash uchun `Starter` yoki shunga o‘xshash doimiy reja ishlatsangiz bo‘ladi. Boshqa provayderlar (Fly.io, Railway, VPS) uchun ham qoida bir xil: build `npm install && npm run build`, start `npm start`, `PORT` muhit o‘zgaruvchisi, Node 22.12+.
+- **Render Free** rejasi ~15 daqiqa harakatsizlikdan keyin xizmatni uxlatadi; uyg‘onganda barcha xonalar yo‘qoladi. **Hisoblar, tangalar, reyting va Moda uyi egaligi** esa `DATABASE_URL` ulangan bo‘lsa Supabase’da saqlanadi va qayta deploydan keyin ham joyida qoladi; profil brauzerda `localStorage`da ham turadi. Do‘stlar bilan jiddiy o‘ynash uchun `Starter` yoki shunga o‘xshash doimiy reja ishlatsangiz bo‘ladi. Boshqa provayderlar (Fly.io, Railway, VPS) uchun ham qoida bir xil: build `npm install && npm run build`, start `npm start`, `PORT` va `DATABASE_URL` muhit o‘zgaruvchilari, Node 22.12+.
 - **Socket.IO / WebSocket** Render’da qo‘shimcha sozlashsiz ishlaydi.
 - Xizmatga faqat bitta port kerak; HTTPS sertifikatini provayder o‘zi beradi.
 
@@ -202,6 +224,7 @@ Repoda `render.yaml` tayyor: u bepul (`plan: free`) Node veb-xizmatini, `npm ci 
 | 3 | Auktsion, rastalar, tokcha, narxlar, NPC xaridorlar, pul, 7 kun, g‘olib ekrani, qo‘llanma va yo‘naltirish | **Tugallandi** |
 | 4 | Qo‘shimcha voqealar, tun hisoboti, kreditlar, binolar | Rejalashtirilgan |
 | 5 | Ovoz, sayqallash, qo‘shimcha rejimlar, yakuniy deploy | Rejalashtirilgan |
+| 6 | Doimiy hisoblar (Supabase Postgres), tangalar, reyting va top-50, ichiga kiriladigan 3D «Moda uyi» do‘koni | **Tugallandi** |
 
 Har bir bosqichdan so‘ng ish to‘xtatiladi: siz sinab ko‘rasiz, keyin keyingi bosqichga o‘tamiz.
 
@@ -210,8 +233,9 @@ Har bir bosqichdan so‘ng ish to‘xtatiladi: siz sinab ko‘rasiz, keyin keyin
 ## 7. Loyiha tuzilishi
 
 ```
-config.js               Barcha sozlamalar va o‘yin balansi (profil, xona, tarmoq, world, market)
-world.js                Bozor ko‘chasi sxemasi, to‘siqlar, spawn nuqtalari, harakat yechimi (server + mijoz)
+config.js               Barcha sozlamalar va o‘yin balansi (profil, xona, tarmoq, world, market, hisob va mukofotlar)
+cosmetics.js            Moda uyi katalogi: bosh kiyimlar, kiyimlar, ranglar, narxlar, boshlang‘ich to‘plam, mukofot qoidalari (server + mijoz)
+world.js                Bozor ko‘chasi sxemasi, Moda uyi geometriyasi, to‘siqlar, spawn nuqtalari, harakat yechimi (server + mijoz)
 market.js               Bozor qoidalari: tovarlar, kunlik auktsion narxlari, rasta nuqtalari, narx chegaralari (server + mijoz)
 index.html              Sahifa qobig'i (viewport, SEO meta/OG/JSON-LD, banner, modal/toast ildizlari)
 render.yaml             Render Blueprint: bepul Node veb-xizmat, build/start/health-check sozlamalari
@@ -227,8 +251,9 @@ public/
   sitemap.xml           Qidiruv tizimlari uchun sitemap
 vite.config.js          Vite konfiguratsiyasi, dev proxy
 server/
-  index.js              Express + Socket.IO, statik mijoz, /api/health, game:input, ishga tushirish
-  roomManager.js        Xonalar, o‘yinchilar, parollar, chat, tayyorlik, taymerlar, 3D o‘yin sikli (vakolatli mantiq)
+  index.js              Express + Socket.IO, statik mijoz, /api/health, hisob va do‘kon API’lari, game:input, ishga tushirish
+  roomManager.js        Xonalar, o‘yinchilar, parollar, chat, tayyorlik, taymerlar, 3D o‘yin sikli, Moda uyi amallari (vakolatli mantiq)
+  accountStore.js       Hisoblar ombori: xotiradagi zaxira va Postgres (hisoblar, sessiyalar, inventar, reyting)
 src/
   main.js               Holat mashinasi, ekranlar, modal/toast, socket hodisalari, 3D sahna ulanishi
   templates.js          Ekran va komponentlarning xavfsiz HTML shablonlari
@@ -241,9 +266,10 @@ src/
     shared.js           Palitra, kamera sozlamalari, canvas teksturalar, yordamchilar
     ground.js           Maydon, plitka, favvora, gulzorlar
     buildings.js        Do‘konlar, rastalar, chodirlar, daraxtlar, chiroqlar, archalar, bayroqchalar
+    fashionHouse.js     Ichiga kiriladigan 3D «Moda uyi»: devor, eshik, tokchalar, oyna, maneken, buyum animatsiyalari
     skyline.js          Ufq silueti, o‘rmon, bulutlar, quyosh
     scenery.js          Qo‘shimcha bezaklar
-    character.js        Low-poly qahramon modeli va yurish animatsiyasi
+    character.js        Low-poly qahramon modeli, Moda uyi kiyimlari va yurish animatsiyasi
     controls.js         Joystik, klaviatura, kamera surish/zoom boshqaruvi
   avatars.js            8 ta inline SVG tayyor rasm + rasm manzili
   icons.js              Inline SVG ikonkalar va yangi brend belgisi
@@ -253,6 +279,8 @@ src/
 scripts/
   test-stage1.mjs       1-bosqich server integratsiya testlari
   test-stage2.mjs       2-bosqich harakat va o‘yin sikli integratsiya testlari
+  test-stage3.mjs       3-bosqich savdo, auktsion va 7 kunlik o‘yin testlari
+  test-stage6.mjs       6-bosqich hisoblar, tangalar, reyting va Moda uyi testlari
 ```
 
-Xavfsizlik: barcha foydalanuvchi matnlari HTML’ga `esc()` orqali chiqariladi; parollar faqat hash ko‘rinishida saqlanadi; sessiya tokenlari `sessionStorage`da (har bir tab uchun alohida) saqlanadi; server har bir amalni a’zolik, egasi va boshlanganlik holatiga qarab tekshiradi.
+Xavfsizlik: barcha foydalanuvchi matnlari HTML’ga `esc()` orqali chiqariladi; parollar faqat `scrypt` xesh ko‘rinishida saqlanadi; taymer/xona sessiya tokenlari `sessionStorage`da (har bir tab uchun alohida), hisob tokeni esa `localStorage`da saqlanadi va bazada uning xeshi yoziladi; `DATABASE_URL` faqat server muhitida turadi; server har bir amalni a’zolik, egasi, boshlanganlik va joylashuv bo‘yicha tekshiradi.

@@ -13,6 +13,113 @@ export function brandBlock(size = 'md') {
   </div>`;
 }
 
+export function formatInt(value) {
+  const n = Math.round(Number(value) || 0);
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+export function accountChipsHtml(account) {
+  if (!account) return '';
+  const stats = account.stats || {};
+  return `<span class="acct-chip acct-coins" title="Tanga balansi">${icon('coins')} <b>${formatInt(account.coins)}</b> tanga</span>
+    <span class="acct-chip acct-rating" title="Reyting ballari">${icon('trophy')} <b>${formatInt(account.rating)}</b> reyting</span>
+    <span class="acct-chip acct-matches" title="O‘ynalgan o‘yinlar">${icon('medal')} <b>${formatInt(stats.matches || 0)}</b> o‘yin</span>`;
+}
+
+export function profileAccountHtml(account) {
+  if (account) {
+    const stats = account.stats || {};
+    return `<section class="account-card is-logged" id="profile-account" aria-labelledby="account-heading">
+      <div class="account-card-head">
+        <span class="step-chip">${icon('user')} Hisobingiz</span>
+        <h2 id="account-heading">@${esc(account.username)}</h2>
+        <p class="muted">Tangalar, reyting va Moda uyidagi kiyimlaringiz hisobingizda saqlanadi.</p>
+      </div>
+      <div class="account-chips">${accountChipsHtml(account)}</div>
+      <div class="account-logged-actions">
+        <button type="button" class="btn btn-gold btn-sm" data-account-action="leaderboard">${icon('trophy')} Top-50 reyting</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-account-action="logout">${icon('logout')} Hisobdan chiqish</button>
+      </div>
+      <p class="account-note">${icon('info')} <span>O‘yinlarda g‘alaba qozonib tanga va reyting to‘plang, Moda uyida yangi ko‘rinishlar oling.</span></p>
+    </section>`;
+  }
+  return `<section class="account-card" id="profile-account" aria-labelledby="account-heading">
+    <div class="account-card-head">
+      <span class="step-chip">${icon('key')} Hisob (ixtiyoriy)</span>
+      <h2 id="account-heading">Tangalar va reyting uchun hisob oching</h2>
+      <p class="muted">Hisob yarating — tangalar, reyting, top-50 jadvali va Moda uyidagi xaridlar qurilmadan qurilmaga saqlanadi. Xohlasangiz, hisobsiz mehmon bo‘lib o‘ynashda davom eting.</p>
+    </div>
+    <form id="profile-account-form" class="account-form" novalidate autocomplete="on">
+      <div class="field-row">
+        <label class="field" for="account-username">
+          <span>Foydalanuvchi nomi</span>
+          <input id="account-username" name="username" type="text" maxlength="${CONFIG.account.usernameMax}" placeholder="masalan: aziz_savdogar" autocomplete="username" autocapitalize="none" spellcheck="false">
+        </label>
+        <label class="field" for="account-password">
+          <span>Parol</span>
+          <input id="account-password" name="password" type="password" maxlength="${CONFIG.account.passwordMax}" placeholder="Kamida ${CONFIG.account.passwordMin} belgi" autocomplete="current-password">
+        </label>
+      </div>
+      <p class="form-error" id="profile-account-error" role="alert"></p>
+      <div class="account-form-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-account-action="login">${icon('key')} Kirish</button>
+        <button type="button" class="btn btn-primary btn-sm" data-account-action="register">${icon('plus')} Ro‘yxatdan o‘tish</button>
+      </div>
+      <p class="account-note">${icon('info')} <span>Ro‘yxatdan o‘tishda yuqoridagi ism, familiya va rasm hisobingizga saqlanadi. Parol serverda shifrlangan holda saqlanadi.</span></p>
+    </form>
+  </section>`;
+}
+
+export function accountStripHtml(account) {
+  if (account) {
+    return `<div class="account-strip-inner">
+      <span class="account-who">${icon('user')} <b>@${esc(account.username)}</b><small>Hisob faol</small></span>
+      <div class="account-chips">${accountChipsHtml(account)}</div>
+      <div class="account-strip-actions">
+        <button type="button" class="btn btn-gold btn-sm" data-account-action="leaderboard">${icon('trophy')} Reyting</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-account-action="logout" title="Hisobdan chiqish">${icon('logout')} <span>Chiqish</span></button>
+      </div>
+    </div>`;
+  }
+  return `<div class="account-strip-inner is-guest">
+    <span class="account-who">${icon('user')} <b>Mehmon</b><small>Tangalar va reyting saqlanishi uchun hisobga kiring</small></span>
+    <div class="account-strip-actions">
+      <button type="button" class="btn btn-primary btn-sm" data-account-action="open-account">${icon('key')} Hisobga kirish</button>
+      <button type="button" class="btn btn-gold btn-sm" data-account-action="leaderboard">${icon('trophy')} Reyting</button>
+    </div>
+  </div>`;
+}
+
+export function leaderboardHtml(board, accountId) {
+  const top = Array.isArray(board?.top) ? board.top : [];
+  const me = board?.me || null;
+  const rows = top.length
+    ? top
+        .map((entry) => {
+          const rank = Number(entry.rank) || 0;
+          const self = accountId && entry.accountId === accountId;
+          const place = rank === 1 ? icon('crown') : rank === 2 ? icon('medal') : String(rank);
+          return `<li class="lb-row rank-${rank <= 3 ? rank : 'n'}${self ? ' is-self' : ''}">
+            <span class="lb-place">${place}</span>
+            <img class="lb-avatar" src="${esc(avatarSrc(entry.avatar))}" alt="" draggable="false">
+            <span class="lb-who"><b>${esc(`${entry.firstName || ''} ${entry.lastName || ''}`.trim() || entry.username || 'O‘yinchi')}</b><small>@${esc(entry.username || '')}${self ? ' · Siz' : ''}</small></span>
+            <span class="lb-stats"><b>${formatInt(entry.rating)}</b><small>reyting</small></span>
+            <span class="lb-stats lb-coins"><b>${formatInt(entry.coins)}</b><small>tanga</small></span>
+            <span class="lb-wins" title="G‘alabalar">${icon('trophy')} ${formatInt(entry.wins || 0)}</span>
+          </li>`;
+        })
+        .join('')
+    : `<li class="lb-empty">${icon('trophy')} <strong>Hozircha reyting bo‘sh</strong><span>Birinchi bo‘lib o‘yin o‘ynab, jadval tepasiga chiqing!</span></li>`;
+  const meRow =
+    me && !me.inTop
+      ? `<div class="lb-me"><span>Sizning o‘rningiz</span><b>#${formatInt(me.rank)}</b><span>${formatInt(me.rating)} reyting</span><span>${formatInt(me.coins)} tanga</span></div>`
+      : me
+        ? `<div class="lb-me"><span>Siz top-50 ichidasiz</span><b>#${formatInt(me.rank)}</b><span>${formatInt(me.rating)} reyting</span></div>`
+        : '';
+  return `<div class="lb-summary"><span>${icon('users')} Jami hisoblar: <b>${formatInt(board?.totalPlayers || top.length)}</b></span><span>${icon('trophy')} Top-50 reyting jadvali</span></div>
+    <ol class="lb-list" aria-label="Eng kuchli 50 savdogar">${rows}</ol>${meRow}`;
+}
+
 export function buntingStrip() {
   return `<svg class="bunting-strip" viewBox="0 0 320 34" aria-hidden="true" preserveAspectRatio="none">
     <path d="M2 5Q160 30 318 5" fill="none" stroke="#33221a" stroke-width="3" stroke-linecap="round"/>
@@ -127,7 +234,7 @@ export function bazaarArt() {
   </svg>`;
 }
 
-export function profileScreen({ mode, draft }) {
+export function profileScreen({ mode, draft, account = null }) {
   const isEdit = mode === 'edit';
   const presetButtons = Array.from({ length: PRESET_COUNT }, (_, i) => {
     const ref = `preset:${i}`;
@@ -206,10 +313,11 @@ export function profileScreen({ mode, draft }) {
         </div>
       </form>
     </section>
+    ${profileAccountHtml(account)}
   </div>`;
 }
 
-export function roomsScreen(connected) {
+export function roomsScreen(connected, account = null) {
   return `<div class="screen rooms-screen">
     <header class="topbar">
       ${brandBlock('sm')}
@@ -224,6 +332,7 @@ export function roomsScreen(connected) {
     </header>
 
     <main class="rooms-main">
+      <section class="account-strip" id="account-strip" aria-label="Hisob holati">${accountStripHtml(account)}</section>
       <section class="start-panel" aria-labelledby="start-title">
         <div class="start-panel-sun" aria-hidden="true"></div>
         <div class="start-copy">
@@ -395,6 +504,7 @@ export function gameScreen(room, playerId) {
       <div class="game-status" id="game-status" aria-live="polite">
         <span class="status-chip status-day" title="Musobaqa kuni">${icon('sun')} <b id="hud-day">1/${CONFIG.market.days}-kun</b></span>
         <span class="status-chip status-money" title="Sizning pulingiz">${icon('coins')} <b id="hud-money">${CONFIG.market.startingMoney.toLocaleString('ru-RU').replace(/\u00a0/g, ' ')} so‘m</b></span>
+        <span class="status-chip status-account" id="hud-account" title="Hisob tangalari va reytingi" hidden></span>
         <span class="status-chip status-timer" title="Kun tugashiga qolgan vaqt">${icon('clock')} <b id="hud-timer">00:45</b></span>
       </div>
 
@@ -416,6 +526,18 @@ export function gameScreen(room, playerId) {
 
       <div class="game-welcome" id="game-welcome" aria-hidden="true">${icon('crown')} <span>Bozor darvozalari ochildi!</span></div>
       <div class="game-offline-warn" id="game-offline-warn" role="status" hidden></div>
+
+      <section class="shop-dock" id="shop-dock" hidden aria-label="Moda uyi do‘kon peshtasi">
+        <header class="shop-dock-head">
+          <span class="shop-dock-brand">${icon('hat')} <b>Moda uyi</b></span>
+          <span class="shop-dock-cat" id="shop-dock-cat">Do‘ppilar tokchasi</span>
+          <span class="shop-dock-wallet" id="shop-dock-wallet"></span>
+        </header>
+        <p class="shop-dock-hint" id="shop-dock-hint" hidden></p>
+        <div class="shop-dock-track" id="shop-dock-track" aria-label="Moda uyi tokchasidagi buyumlar"></div>
+      </section>
+      <div class="shop-fly-layer" id="shop-fly-layer" aria-hidden="true"></div>
+
       <div class="game-hint" id="game-hint">${icon('info')} <span class="hint-touch">Joystik — yurish · ekranni suring — kamera</span><span class="hint-desktop">WASD — yurish · sichqoncha — kamera · Shift — Shift Lock · E — amal</span></div>
 
       <section class="game-tutorial" id="game-tutorial" role="dialog" aria-modal="false" aria-labelledby="tutorial-title" hidden>

@@ -14,6 +14,25 @@ export const CONFIG = {
     sessionKey: 'bozor_qiroli_xona_sessiyasi_v1',
   },
 
+  // 6-bosqich: doimiy hisoblar, tangalar, reyting va Moda uyi.
+  account: {
+    usernameMin: 3,
+    usernameMax: 20,
+    passwordMin: 6,
+    passwordMax: 64,
+    sessionDays: 30,
+    tokenStorageKey: 'bozor_qiroli_hisob_tokeni_v1',
+    leaderboardLimit: 50,
+    // O'yin oxirida server beradigan tanga va reyting ballari (o'rin bo'yicha).
+    // Bir kishi faqat botlarga qarshi o'ynasa, "kam" mukofot beriladi.
+    rewards: {
+      coins: [50, 30, 18, 10],
+      lowCoins: [6, 4, 2, 1],
+      rating: [100, 65, 40, 20],
+      lowRating: [6, 4, 2, 1],
+    },
+  },
+
   room: {
     minPlayers: 2,
     maxPlayers: 4,

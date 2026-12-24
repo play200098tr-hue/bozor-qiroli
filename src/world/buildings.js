@@ -1,8 +1,9 @@
 // 2-bosqich: do‘konlar, savdo rastalar, daraxtlar, chiroqlar, darvozalar va bayroqchalar.
 
 import * as THREE from 'three';
-import { SHOPS, STALLS, TREES, LAMPS, GATES } from '../../world.js';
+import { SHOPS, STALLS, TREES, LAMPS, GATES, FASHION_HOUSE } from '../../world.js';
 import { PALETTE, STALL_GOODS, makeStripeTexture } from './shared.js';
+import { buildFashionHouse } from './fashionHouse.js';
 
 export function buildBuildings(w) {
   const { geo, lam, lamTex, basic, tex, group, mesh, instanced, cyl, cone, sphere, scene } = w;
@@ -31,8 +32,13 @@ export function buildBuildings(w) {
 
   const domeGeo = geo('domeHalf', () => new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2));
 
-  // ---------- Do‘konlar (3–5-bosqichlarda ochiladi) ----------
+  // ---------- Do‘konlar (4-do‘kon — ichiga kiriladigan "Moda uyi") ----------
+  let fashionHouse = null;
   SHOPS.forEach((shop, idx) => {
+    if (shop.index === FASHION_HOUSE.shopIndex) {
+      fashionHouse = buildFashionHouse(w);
+      return;
+    }
     const g = group(scene, shop.x, 0, shop.z, Math.atan2(-shop.x, -shop.z));
     const plaster = lam(PALETTE.plaster[idx % PALETTE.plaster.length]);
     const plasterDark = lam(PALETTE.plasterDark);
@@ -303,4 +309,6 @@ export function buildBuildings(w) {
     return g;
   });
   scene.add(new THREE.LineSegments(lineGeo, w.mat('buntingLineMat', () => new THREE.LineBasicMaterial({ color: 0x5a4632 }))));
+
+  return { fashionHouse };
 }

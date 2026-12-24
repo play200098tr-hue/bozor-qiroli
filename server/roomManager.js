@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import { CONFIG } from '../config.js';
-import { STALLS, spawnForSlot, resolveWorldMove } from '../world.js';
+import {
+  FASHION_HOUSE,
+  STALLS,
+  fashionShelfCategoryAt,
+  isInsideFashionHouse,
+  spawnForSlot,
+  resolveWorldMove,
+} from '../world.js';
 import {
   AUCTION_POINT,
   MARKET,
@@ -18,6 +25,13 @@ import {
   stallIndexOfSlot,
   totalUnits,
 } from '../market.js';
+import {
+  REWARD_CONFIG,
+  cosmeticById,
+  randomStarterEquipped,
+  resolveEquipped,
+  rewardForRank,
+} from '../cosmetics.js';
 
 const NAME_RE = /^[\p{L}][\p{L}'’‘ʻʼ -]*$/u;
 const CODE_RE = /^[A-Z]{4}$/;
@@ -178,7 +192,10 @@ class Room {
 }
 
 export class RoomManager {
-  constructor(io, { graceMs = CONFIG.room.reconnectGraceMs, tickMs = CONFIG.world.serverTickMs, dayDurationMs } = {}) {
+  constructor(
+    io,
+    { graceMs = CONFIG.room.reconnectGraceMs, tickMs = CONFIG.world.serverTickMs, dayDurationMs, accountStore = null } = {}
+  ) {
     this.io = io;
     this.graceMs = graceMs;
     this.tickMs = Math.max(10, Number.isFinite(Number(tickMs)) ? Number(tickMs) : CONFIG.world.serverTickMs);
@@ -187,7 +204,111 @@ export class RoomManager {
       200,
       Number.isFinite(customDay) && customDay > 0 ? customDay : CONFIG.market.dayDurationMs
     );
+    this.accountStore = accountStore;
     this.rooms = new Map();
+    this.pendingPersistence = new Set();
+  }
+
+  _trackPersistence(promise) {
+    const tracked = Promise.resolve(promise);
+    this.pendingPersistence.add(tracked);
+    tracked.finally(() => this.pendingPersistence.delete(tracked)).catch(() => {});
+    return tracked;
+  }
+
+  /** Test va diagnostika uchun: hisoblar bazasiga yozish tugashini kutadi. */
+  async flushPersistence() {
+    while (this.pendingPersistence.size) {
+      await Promise.allSettled([...this.pendingPersistence]);
+    }
+  }
+
+  async _resolveAccount(token) {
+    if (!this.accountStore || typeof token !== 'string' || !token) return null;
+    try {
+      return await this.accountStore.getSessionAccount(token);
+    } catch {
+      // Baza vaqtincha ishlamasa, mehmon sifatida davom etish mumkin.
+      return null;
+    }
+  }
+
+  async _resolveAccountById(accountId) {
+    if (!this.accountStore || typeof accountId !== 'string' || !accountId) return null;
+    try {
+      return await this.accountStore.getAccount(accountId);
+    } catch {
+      return null;
+    }
+  }
+
+  _profileFromAccount(account) {
+    if (!account || !account.profile) return null;
+    return {
+      firstName: account.profile.firstName,
+      lastName: account.profile.lastName,
+      avatar: account.profile.avatar,
+    };
+  }
+
+  /** Hisob profili yoki kiyimi o‘zgarganda xonalardagi nusxasini yangilaydi. */
+  syncAccount(account) {
+    if (!account || typeof account.id !== 'string') return;
+    for (const room of this.rooms.values()) {
+      let changed = false;
+      for (const player of room.players.values()) {
+        if (player.accountId !== account.id) continue;
+        if (account.profile) {
+          player.firstName = account.profile.firstName;
+          player.lastName = account.profile.lastName;
+          player.avatar = account.profile.avatar;
+        }
+        player.equipped = resolveEquipped(account.equipped);
+        changed = true;
+      }
+      if (changed) {
+        this._emitRoomState(room);
+        if (room.started && room.game) this._emitGameState(room);
+      }
+    }
+  }
+
+  /** O‘yin paytida hisobga kirgan mehmonni joriy xonadagi o‘yinchiga bog‘laydi. */
+  async linkAccount(socket, payload = {}) {
+    const membership = this._membership(socket);
+    if (!membership) return { linked: false };
+    const account = await this._resolveAccount(payload?.accountToken);
+    if (!account) {
+      throw new AppError('NOT_AUTHENTICATED', 'Hisob sessiyasi topilmadi. Qaytadan kiring.');
+    }
+    const { room, player } = membership;
+    if (player.accountId && player.accountId !== account.id) {
+      throw new AppError('ALREADY_LINKED', 'Bu o‘yinchi boshqa hisobga bog‘langan.');
+    }
+    player.accountId = account.id;
+    const fresh = this._profileFromAccount(account);
+    if (fresh) {
+      player.firstName = fresh.firstName;
+      player.lastName = fresh.lastName;
+      player.avatar = fresh.avatar;
+    }
+    player.equipped = resolveEquipped(account.equipped);
+    this._emitRoomState(room);
+    if (room.started && room.game) this._emitGameState(room);
+    return { linked: true, account };
+  }
+
+  /** O‘yindan chiqmasdan hisobdan chiqilganda xonadagi bog‘lanishni uzadi. */
+  unlinkAccount(socket) {
+    const membership = this._membership(socket);
+    if (!membership) return { unlinked: false };
+    const { room, player } = membership;
+    if (!player.accountId) return { unlinked: false };
+    player.accountId = null;
+    player.equipped = null;
+    this._emitRoomState(room);
+    if (room.started && room.game) this._emitGameState(room);
+    return { unlinked: true };
   }
 
   // ---------- Public (sanitized) views ----------
@@ -232,6 +353,8 @@ export class RoomManager {
         isHost: p.id === room.hostId,
         ready: p.ready,
         connected: p.connected,
+        account: Boolean(p.accountId),
+        equipped: p.equipped ? { ...p.equipped } : null,
         offlineUntil: p.connected ? null : p.offlineUntil,
       })),
       chat: room.chat.map(publicChatMessage),
@@ -253,6 +376,7 @@ export class RoomManager {
       yaw: this._round3(p.yaw ?? Math.PI),
       moving: Boolean(p.moving),
       connected: p.connected !== false,
+      isBot: Boolean(p.isBot),
       money: Math.round(Number(p.money) || 0),
       stallIndex: Number.isInteger(p.stallIndex) ? p.stallIndex : 0,
       stock: { ...(p.stock || emptyStock()) },
@@ -260,6 +384,8 @@ export class RoomManager {
       prices: { ...(p.prices || defaultPrices()) },
       sales: Math.round(Number(p.totalSales) || 0),
       unitsSold: Math.round(Number(p.unitsSold) || 0),
+      account: Boolean(p.accountId),
+      equipped: p.equipped ? { ...p.equipped } : null,
     }));
   }
 
@@ -535,11 +661,55 @@ export class RoomManager {
     game.dayEndsAt = now;
     game.customers = [];
     game.rankings = this._computeRankings(room);
+
+    // 6-bosqich: tanga va reyting faqat serverda, o'yin tugagach bir marta beriladi.
+    // Faqat botlarga qarshi o'ynagan hisobli o'yinchiga kamroq mukofot tegadi.
+    const humanCount = [...room.players.values()].filter((p) => !p.isBot).length;
+    const low = humanCount < 2;
+    const awards = [];
+    for (const entry of game.rankings) {
+      const player = room.players.get(entry.playerId);
+      if (!player || player.isBot || !player.accountId) {
+        entry.reward = null;
+        continue;
+      }
+      const reward = rewardForRank(entry.rank, { low });
+      entry.reward = { ...reward, low };
+      awards.push({ entry, player, reward });
+    }
+
     game.winner = game.rankings[0] ? { ...game.rankings[0] } : null;
     const winnerName = game.winner ? `${game.winner.firstName} ${game.winner.lastName}`.trim() : 'G‘olib';
     this._pushSystem(room, `O‘yin tugadi! Bozor Qiroli — ${winnerName}.`);
     this._emitGameState(room, now);
     this._stopGameLoop(room);
+
+    if (!this.accountStore || !awards.length) return;
+    for (const { entry, player, reward } of awards) {
+      const accountId = player.accountId;
+      const socketId = player.socketId;
+      const persist = (async () => {
+        try {
+          const account = await this.accountStore.recordMatchResult({
+            accountId,
+            coins: reward.coins,
+            rating: reward.rating,
+            rank: entry.rank,
+            won: entry.rank === 1,
+            top3: entry.rank <= 3,
+          });
+          if (!account) return;
+          if (socketId) {
+            const s = this.io.sockets.sockets.get(socketId);
+            if (s) s.emit('account:update', { account });
+          }
+          this.syncAccount(account);
+        } catch (error) {
+          console.error('[roomManager] o‘yin mukofotini saqlash xatosi:', error?.message || error);
+        }
+      })();
+      this._trackPersistence(persist);
+    }
   }
 
   _spawnCustomer(room, now) {
@@ -858,6 +1028,52 @@ export class RoomManager {
     return { product, price: next };
   }
 
+  // ---------- 6-bosqich: Moda uyi (faqat ichida va tokcha zonasi oldida) ----------
+
+  _requireFashionShelf(socket, itemId) {
+    const m = this._requireMembership(socket);
+    const { room, player } = m;
+    if (!room.started || !room.game || room.game.phase !== 'playing') {
+      throw new AppError('GAME_NOT_RUNNING', 'Moda uyi faqat o‘yin paytida ochiq.');
+    }
+    if (player.isBot) throw new AppError('BOT_CONTROL', 'Botni boshqarib bo‘lmaydi.');
+    if (!isInsideFashionHouse(player.x, player.z)) {
+      throw new AppError('TOO_FAR', 'Avval Moda uyi ichiga kiring.');
+    }
+    const item = cosmeticById(itemId);
+    if (!item) throw new AppError('BAD_ITEM', 'Bunday buyum Moda uyida yo‘q.');
+    const zone = fashionShelfCategoryAt(player.x, player.z);
+    if (!zone) {
+      throw new AppError('WRONG_SHELF', `Tegishli tokcha oldiga boring: ${FASHION_HOUSE.label}.`);
+    }
+    if (zone !== item.slot) {
+      throw new AppError('WRONG_SHELF', 'Bu buyum boshqa tokchada. Tegishli tokcha oldiga boring.');
+    }
+    return item;
+  }
+
+  async shopPurchase(socket, payload = {}) {
+    const item = this._requireFashionShelf(socket, payload.itemId);
+    const account = await this._resolveAccount(payload.accountToken);
+    if (!account) {
+      throw new AppError('NOT_AUTHENTICATED', 'Xarid qilish uchun hisobingizga kiring.');
+    }
+    const result = await this.accountStore.purchaseCosmetic(account.id, item.id);
+    if (result.account) this.syncAccount(result.account);
+    return result;
+  }
+
+  async shopEquip(socket, payload = {}) {
+    const item = this._requireFashionShelf(socket, payload.itemId);
+    const account = await this._resolveAccount(payload.accountToken);
+    if (!account) {
+      throw new AppError('NOT_AUTHENTICATED', 'Kiyish uchun hisobingizga kiring.');
+    }
+    const result = await this.accountStore.equipCosmetic(account.id, item.id);
+    if (result.account) this.syncAccount(result.account);
+    return result;
+  }
+
   /**
    * Mijozdan kelgan harakat yo‘nalishi (dunyo koordinatalarida, |v| <= 1).
    * Tekshiruvlar yengil: noto‘g‘ri kirish shunchaki e’tiborsiz qoldiriladi.
@@ -962,7 +1178,7 @@ export class RoomManager {
     throw new AppError('SERVER_BUSY', 'Hozir xona ochib bo‘lmadi. Birozdan so‘ng qayta urinib ko‘ring.');
   }
 
-  _makeHuman(profile) {
+  _makeHuman(profile, account = null) {
     return {
       id: crypto.randomUUID(),
       token: crypto.randomBytes(24).toString('base64url'),
@@ -978,7 +1194,19 @@ export class RoomManager {
       lastOfflineNoticeAt: 0,
       lastChatAt: 0,
       joinedAt: Date.now(),
+      // 6-bosqich: doimiy hisob va Moda uyi kiyimi
+      accountId: account ? account.id : null,
+      equipped: account ? resolveEquipped(account.equipped) : null,
     };
+  }
+
+  async _playerForNewSeat(payload, options = {}) {
+    const account = await this._resolveAccount(payload?.accountToken);
+    if (account) {
+      const profile = this._profileFromAccount(account) || validateProfile(payload?.profile);
+      return { profile, account };
+    }
+    return { profile: validateProfile(payload?.profile), account: null };
   }
 
   _addBot(room) {
@@ -1001,6 +1229,10 @@ export class RoomManager {
       lastOfflineNoticeAt: 0,
       lastChatAt: 0,
       joinedAt: Date.now(),
+      accountId: null,
+      equipped: randomStarterEquipped(
+        room.botsAdded * 7 + room.name.length + room.code.charCodeAt(0) + room.code.charCodeAt(3)
+      ),
     };
     room.botsAdded += 1;
     room.players.set(bot.id, bot);
@@ -1113,7 +1345,7 @@ export class RoomManager {
 
   // ---------- Client operations ----------
 
-  createRoom(socket, payload = {}) {
+  async createRoom(socket, payload = {}) {
     if (this._membership(socket)) {
       throw new AppError('ALREADY_IN_ROOM', 'Siz allaqachon xonadasiz. Avval undan chiqing.');
     }
@@ -1127,11 +1359,17 @@ export class RoomManager {
     if (!CONFIG.room.playerChoices.includes(playerCount)) {
       throw new AppError('BAD_PLAYER_COUNT', 'O‘yinchi soni 2, 3 yoki 4 bo‘lishi kerak.');
     }
-    const profile = validateProfile(payload.profile);
+    if (this._membership(socket)) {
+      throw new AppError('ALREADY_IN_ROOM', 'Siz allaqachon xonadasiz. Avval undan chiqing.');
+    }
+    if (this.rooms.size >= CONFIG.room.maxRooms) {
+      throw new AppError('SERVER_BUSY', 'Serverda xonalar juda ko‘p. Birozdan so‘ng qayta urinib ko‘ring.');
+    }
+    const { profile, account } = await this._playerForNewSeat(payload);
 
     const code = this._generateCode();
     const room = new Room({ code, name, maxPlayers: playerCount, password, now: Date.now() });
-    const host = this._makeHuman(profile);
+    const host = this._makeHuman(profile, account);
     room.players.set(host.id, host);
     room.hostId = host.id;
     this.rooms.set(code, room);
@@ -1144,7 +1382,7 @@ export class RoomManager {
     return { room: this.publicRoom(room), playerId: host.id, token: host.token };
   }
 
-  joinRoom(socket, payload = {}) {
+  async joinRoom(socket, payload = {}) {
     if (this._membership(socket)) {
       throw new AppError('ALREADY_IN_ROOM', 'Siz allaqachon xonadasiz. Avval undan chiqing.');
     }
@@ -1171,8 +1409,21 @@ export class RoomManager {
       }
     }
 
-    const profile = validateProfile(payload.profile);
-    const player = this._makeHuman(profile);
+    const { profile, account } = await this._playerForNewSeat(payload);
+    // Kutish paytida xona holati o‘zgargan bo‘lishi mumkin.
+    if (this._membership(socket)) {
+      throw new AppError('ALREADY_IN_ROOM', 'Siz allaqachon xonadasiz. Avval undan chiqing.');
+    }
+    if (!this.rooms.has(code)) {
+      throw new AppError('ROOM_NOT_FOUND', 'Xona topilmadi yoki yopilgan.');
+    }
+    if (room.started) {
+      throw new AppError('ROOM_STARTED', 'Bu o‘yin allaqachon boshlangan. Yangi o‘yinchi kira olmaydi.');
+    }
+    if (room.players.size >= room.maxPlayers) {
+      throw new AppError('ROOM_FULL', 'Xona to‘la. Boshqa xonani tanlang yoki yangisini oching.');
+    }
+    const player = this._makeHuman(profile, account);
     room.players.set(player.id, player);
     this._bindSocket(socket, room, player);
 
@@ -1183,7 +1434,7 @@ export class RoomManager {
     return { room: this.publicRoom(room), playerId: player.id, token: player.token };
   }
 
-  rejoinRoom(socket, payload = {}) {
+  async rejoinRoom(socket, payload = {}) {
     const code = normalizeCode(payload.code);
     const token = typeof payload.token === 'string' ? payload.token : '';
     const existing = this._membership(socket);
@@ -1210,6 +1461,22 @@ export class RoomManager {
     }
     if (!player) {
       throw new AppError('REJOIN_FAILED', 'Xonaga qaytish imkoni yo‘q. Ehtimol, sizni xonadan chiqarishgan.');
+    }
+
+    // Hisob profili yoki kiyimi boshqa qurilmada o‘zgargan bo‘lsa, qaytishda yangilaymiz.
+    if (player.accountId && this.accountStore) {
+      const account = await this._resolveAccountById(player.accountId);
+      if (account) {
+        const fresh = this._profileFromAccount(account);
+        if (fresh) {
+          player.firstName = fresh.firstName;
+          player.lastName = fresh.lastName;
+          player.avatar = fresh.avatar;
+        }
+        player.equipped = resolveEquipped(account.equipped);
+      }
+      const again = this._membership(socket);
+      if (again) throw new AppError('ALREADY_IN_ROOM', 'Siz allaqachon boshqa xonadasiz.');
     }
 
     this._bindSocket(socket, room, player);

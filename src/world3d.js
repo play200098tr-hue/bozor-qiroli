@@ -204,6 +204,8 @@ export class BazaarWorld {
     // ---------- Sahna ----------
     this.scenery = buildScenery(this);
     this.marketProps = buildMarketProps(this);
+    this.fashionHouse = this.scenery.fashionHouse || null;
+    this._shopSig = '';
 
     // ---------- Holat ----------
     this.players = new Map();
@@ -312,6 +314,33 @@ export class BazaarWorld {
     this.guideArrow = arrow;
   }
 
+  // ---------- 6-bosqich: Moda uyi tokchalari ----------
+
+  setShopInventory(owned, equipped) {
+    if (!this.fashionHouse) return;
+    const sig = `${(owned || []).slice().sort().join(',')}|${equipped?.hat || ''}|${equipped?.clothes || ''}|${equipped?.color || ''}`;
+    if (sig === this._shopSig) return;
+    this._shopSig = sig;
+    this.fashionHouse.setInventory(owned || [], equipped || null);
+  }
+
+  placeShopItem(category, itemId) {
+    this.fashionHouse?.place?.(category, itemId);
+  }
+
+  /** Moda uyidagi tokcha ekrandagi nuqtasi (DOM parvoz animatsiyasi uchun). */
+  projectShopShelf(category) {
+    if (!this.fashionHouse) return null;
+    const v = new THREE.Vector3();
+    this.fashionHouse.shelfWorldPosition(category, v);
+    const world = v.clone();
+    v.project(this.camera);
+    const x = ((v.x + 1) / 2) * this.width;
+    const y = ((-v.y + 1) / 2) * this.height;
+    const visible = v.z > -1 && v.z < 1;
+    return { x, y, visible, world };
+  }
+
   setGuidance(target) {
     if (!this.guideGroup) return;
     if (!target || !Number.isFinite(Number(target.x)) || !Number.isFinite(Number(target.z))) {
@@ -392,7 +421,7 @@ export class BazaarWorld {
   _addPlayer(info) {
     const isLocal = info.id === this.localPlayerId;
     const style = pickCharacterLook(info.id, info.avatar);
-    const parts = createCharacter(this, style, { isLocal });
+    const parts = createCharacter(this, style, { isLocal, equipped: info.equipped || null });
     const spawn = spawnForSlot(this.spawnSlot);
     this.spawnSlot += 1;
 
@@ -434,6 +463,11 @@ export class BazaarWorld {
         this.players.set(info.id, p);
       } else {
         p.info = { ...info };
+        const prevKey = p.parts.getEquippedKey?.();
+        const nextKey = info.equipped
+          ? `${info.equipped.hat || '-'}|${info.equipped.clothes || '-'}|${info.equipped.color || '-'}`
+          : '-|-|-';
+        if (prevKey !== nextKey) p.parts.applyEquipped?.(info.equipped || null);
         this._updateLabel(p);
       }
     }
@@ -578,6 +612,7 @@ export class BazaarWorld {
     this._updateCustomers(dt);
     this._animatePlayers(dt, now);
     this.scenery.animate(this.elapsed);
+    this.fashionHouse?.animate(dt, this.elapsed);
     if (this.guideGroup && this.guideGroup.visible) {
       const pulse = 1 + Math.sin(this.elapsed * 4.2) * 0.1;
       if (this.guideRing) this.guideRing.scale.set(pulse, pulse, 1);

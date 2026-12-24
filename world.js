@@ -67,9 +67,99 @@ const circleCol = (x, z, r) => ({ type: 'circle', x, z, r });
 
 const AUCTION_CFG = CONFIG.market.auctionPoint;
 
-// O‘yinchi markazi urib bo‘lmaydigan to‘siqlar
+// 6-bosqich: ichiga kirib bo‘ladigan 3D "Moda uyi" (4-do‘kon).
+// Eshik bo‘shlig‘i va devor to‘siqlari shu yerda hisoblanadi — server va mijoz bir xil qoidani ko‘radi.
+export const FASHION_HOUSE = (() => {
+  const shop = SHOPS.find((s) => s.index === 4) || SHOPS[0];
+  const rotation = Math.atan2(-shop.x, -shop.z);
+  return {
+    shopIndex: shop.index,
+    name: 'Moda uyi',
+    x: shop.x,
+    z: shop.z,
+    rotation,
+    halfW: 2.8,
+    halfD: 2.3,
+    doorHalf: 1.15,
+    doorZ: 2.32,
+    interiorHalfW: 2.12,
+    interiorHalfD: 1.66,
+    label: 'Moda uyi',
+  };
+})();
+
+export function fashionWorldPoint(lx, lz) {
+  const c = Math.cos(FASHION_HOUSE.rotation);
+  const s = Math.sin(FASHION_HOUSE.rotation);
+  return {
+    x: FASHION_HOUSE.x + lx * c + lz * s,
+    z: FASHION_HOUSE.z - lx * s + lz * c,
+  };
+}
+
+export function fashionLocalPoint(wx, wz) {
+  const dx = wx - FASHION_HOUSE.x;
+  const dz = wz - FASHION_HOUSE.z;
+  const c = Math.cos(FASHION_HOUSE.rotation);
+  const s = Math.sin(FASHION_HOUSE.rotation);
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
+}
+
+export function isInsideFashionHouse(wx, wz) {
+  if (!Number.isFinite(Number(wx)) || !Number.isFinite(Number(wz))) return false;
+  const l = fashionLocalPoint(Number(wx), Number(wz));
+  return (
+    l.x >= -FASHION_HOUSE.halfW + 0.35 &&
+    l.x <= FASHION_HOUSE.halfW - 0.35 &&
+    l.z >= -FASHION_HOUSE.halfD - 0.05 &&
+    l.z <= FASHION_HOUSE.halfD + 0.18
+  );
+}
+
+/** Moda uyi ichidagi tokcha zonasi: 'hat' | 'clothes' | 'color' | null */
+export function fashionShelfCategoryAt(wx, wz) {
+  if (!isInsideFashionHouse(wx, wz)) return null;
+  const l = fashionLocalPoint(Number(wx), Number(wz));
+  if (l.x >= 0.92) return 'clothes';
+  if (l.x <= -0.92) return 'color';
+  if (l.z <= -0.55) return 'hat';
+  return null;
+}
+
+export const FASHION_SHELVES = {
+  hat: { ...fashionWorldPoint(0, -1.55), label: 'Bosh kiyimlar tokchasi' },
+  clothes: { ...fashionWorldPoint(1.72, -0.1), label: 'Kiyimlar tokchasi' },
+  color: { ...fashionWorldPoint(-1.72, -0.1), label: 'Ranglar tokchasi' },
+};
+
+export const FASHION_DOOR = fashionWorldPoint(0, FASHION_HOUSE.doorZ);
+export const FASHION_INSIDE_POINT = fashionWorldPoint(0, 0.55);
+
+function fashionWallColliders() {
+  const list = [];
+  const { halfW, halfD, doorHalf } = FASHION_HOUSE;
+  const addSegment = (x1, z1, x2, z2, r = 0.12, step = 0.3) => {
+    const dist = Math.hypot(x2 - x1, z2 - z1);
+    const count = Math.max(1, Math.ceil(dist / step));
+    for (let i = 0; i <= count; i += 1) {
+      const t = i / count;
+      const p = fashionWorldPoint(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t);
+      list.push(circleCol(p.x, p.z, r));
+    }
+  };
+  addSegment(-halfW, -halfD, halfW, -halfD);
+  addSegment(-halfW, -halfD, -halfW, halfD);
+  addSegment(halfW, -halfD, halfW, halfD);
+  addSegment(-halfW, halfD, -doorHalf, halfD);
+  addSegment(doorHalf, halfD, halfW, halfD);
+  return list;
+}
+
+// O'yinchi markazi urib bo'lmaydigan to'siqlar.
+// Moda uyi devorlari alohida; uning o'rnida oddiy to'rtburchak to'siq yo'q, chunki eshikdan kiriladi.
 export const WORLD_COLLIDERS = [
-  ...SHOPS.map((s) => rectCol(s.x, s.z, 3.3, 2.7)),
+  ...SHOPS.filter((s) => s.index !== FASHION_HOUSE.shopIndex).map((s) => rectCol(s.x, s.z, 3.3, 2.7)),
+  ...fashionWallColliders(),
   ...STALLS.map((s) => rectCol(s.x, s.z, 1.25, 1.65)),
   ...TREES.map((t) => circleCol(t.x, t.z, 0.48)),
   ...LAMPS.map((l) => circleCol(l.x, l.z, 0.3)),
