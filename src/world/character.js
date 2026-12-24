@@ -36,9 +36,9 @@ export function createCharacter(world, style, { isLocal = false } = {}) {
 
   // Yumshoq soya (haqiqiy soya xaritalarisiz — tez ishlashi uchun)
   const shadowMat = world.mat('charShadowMat', () => new THREE.MeshBasicMaterial({
-    color: 0x1a1208,
+    color: 0x2a1608,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.26,
     depthWrite: false,
   }));
   const shadow = new THREE.Mesh(geo('charShadow', () => new THREE.CircleGeometry(0.52, 12)), shadowMat);
@@ -50,9 +50,9 @@ export function createCharacter(world, style, { isLocal = false } = {}) {
   let ring = null;
   if (isLocal) {
     const ringMat = world.mat('charRingMat', () => new THREE.MeshBasicMaterial({
-      color: 0xf6b93b,
+      color: 0xffc531,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.95,
       side: THREE.DoubleSide,
       depthWrite: false,
     }));

@@ -1,4 +1,5 @@
 import './styles.css';
+import './theme.css';
 import { CONFIG } from '../config.js';
 import { icon, brandMark } from './icons.js';
 import { avatarSrc, PRESET_COUNT } from './avatars.js';
@@ -13,6 +14,8 @@ import {
   imageFileToAvatar,
 } from './profileStore.js';
 import { socket, request } from './socket.js';
+import { installTapSounds, playSfx } from './sfx.js';
+import { enterGameDisplay, leaveGameDisplay } from './display.js';
 import {
   profileScreen,
   roomsScreen,
@@ -105,6 +108,7 @@ function toast(message, type = 'info', duration) {
   toastRoot.appendChild(el);
   while (toastRoot.children.length > 3) toastRoot.firstElementChild.remove();
   requestAnimationFrame(() => el.classList.add('show'));
+  playSfx(type === 'error' ? 'error' : type === 'success' ? 'success' : 'pop');
   const ms = duration ?? (type === 'error' ? 4200 : 3000);
   window.setTimeout(() => {
     el.classList.remove('show');
@@ -407,6 +411,7 @@ function bindProfileView() {
 
 function showRooms() {
   closeModal({ silent: true });
+  leaveGameDisplay();
   teardownWorld();
   state.view = 'rooms';
   state.room = null;
@@ -1041,12 +1046,33 @@ function mountGameScreen(room, playerId) {
   state.serverOffset = (room.serverNow || Date.now()) - Date.now();
   app.innerHTML = gameScreen(room, playerId);
   bindLobbyView();
+  enterGameDisplay();
   updateGameHud(room);
   updateChatUi();
   updateGameOfflineWarn(room);
   playGameWelcome();
   syncChatFromRoom({ scroll: true, force: true });
   initGameWorld(room);
+}
+
+function triggerGameAction() {
+  const btn = $('#game-action-btn');
+  if (btn) {
+    btn.classList.remove('is-bumped');
+    void btn.offsetWidth;
+    btn.classList.add('is-bumped');
+    window.setTimeout(() => {
+      if (btn.isConnected) btn.classList.remove('is-bumped');
+    }, 520);
+  }
+  if (state.world && typeof state.world.triggerAction === 'function') {
+    try {
+      state.world.triggerAction();
+    } catch {
+      // e’tiborsiz
+    }
+  }
+  playSfx('action');
 }
 
 function applyGameView(room) {
@@ -1229,6 +1255,10 @@ function bindLobbyView() {
     if (target.closest('#game-chat-btn')) {
       if (state.gameChatOpen) closeGameChat();
       else openGameChat();
+      return;
+    }
+    if (target.closest('#game-action-btn')) {
+      triggerGameAction();
       return;
     }
     if (target.closest('#game-chat-close')) {
@@ -1696,6 +1726,7 @@ window.setInterval(() => {
 // ============================================================
 
 function init() {
+  installTapSounds();
   if (!state.profile) {
     clearSession();
     state.session = null;

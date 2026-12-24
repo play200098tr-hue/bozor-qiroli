@@ -27,6 +27,8 @@ const PATHS = {
   store: '<path d="M3 9.5 4.5 4h15L21 9.5"/><path d="M4 9.5V20h16V9.5"/><path d="M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M9 20v-5h6v5"/>',
   sparkles: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.2"/>',
+  jump: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/><path d="M5 21h14"/>',
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.5 4.5l1.6 1.6M17.9 17.9l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.5 19.5l1.6-1.6M17.9 6.1l1.6-1.6"/>',
 };
 
 export function icon(name, className = '') {
@@ -37,13 +39,14 @@ export function icon(name, className = '') {
 /** Bozor Qiroli logotipi — toj kiygan do‘kon. Tashqi rasmlarsiz, inline SVG. */
 export function brandMark() {
   return `<svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-    <rect x="2" y="2" width="60" height="60" rx="18" fill="#0e5a53" stroke="#17332f" stroke-width="3"/>
-    <path d="M10 54 20 44h34l6 10Z" fill="#082f2c" opacity=".55"/>
-    <path d="M32 10.5 36.2 19l9.3 1.2-6.8 6.5 1.7 9.3L32 31.7 23.6 36l1.7-9.3L18.5 20.2 27.8 19Z" fill="#f6b93b" stroke="#17332f" stroke-width="2.2" stroke-linejoin="round"/>
-    <path d="M14 36h36l3 7H11Z" fill="#fff6e5" stroke="#17332f" stroke-width="2.2" stroke-linejoin="round"/>
-    <path d="M22 36v7M32 36v7M42 36v7" stroke="#e85d3f" stroke-width="4"/>
-    <rect x="16" y="43" width="32" height="14" rx="2" fill="#fff6e5" stroke="#17332f" stroke-width="2.2"/>
-    <rect x="28" y="47" width="8" height="10" rx="1.5" fill="#f6b93b" stroke="#17332f" stroke-width="1.8"/>
-    <circle cx="17.5" cy="36" r="2.2" fill="#e85d3f"/><circle cx="32" cy="36" r="2.2" fill="#f6b93b"/><circle cx="46.5" cy="36" r="2.2" fill="#e85d3f"/>
+    <rect x="3" y="3" width="58" height="58" rx="19" fill="#ffc531" stroke="#33221a" stroke-width="3.4"/>
+    <path d="M8 46c10-4 16 5 26 1s14-5 22-1" fill="none" stroke="#ff6b3f" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+    <path d="M32 9.5 36.5 18l9.7 1.3-7.1 6.7 1.8 9.7L32 31.2 23.1 35.7l1.8-9.7-7.1-6.7L27.5 18Z" fill="#fff1d0" stroke="#33221a" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M14 36.5h36l3.2 7.2H10.8Z" fill="#14a89a" stroke="#33221a" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M21 36.5v7.2M32 36.5v7.2M43 36.5v7.2" stroke="#fff1d0" stroke-width="4"/>
+    <rect x="16" y="43.5" width="32" height="13" rx="2.5" fill="#fffaf0" stroke="#33221a" stroke-width="2.6"/>
+    <rect x="27.5" y="47" width="9" height="9.5" rx="2" fill="#ff6b3f" stroke="#33221a" stroke-width="2"/>
+    <circle cx="15.5" cy="35.5" r="2.5" fill="#ff6b3f" stroke="#33221a" stroke-width="1.6"/>
+    <circle cx="48.5" cy="35.5" r="2.5" fill="#14a89a" stroke="#33221a" stroke-width="1.6"/>
   </svg>`;
 }

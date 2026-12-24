@@ -13,41 +13,116 @@ export function brandBlock(size = 'md') {
   </div>`;
 }
 
+export function buntingStrip() {
+  return `<svg class="bunting-strip" viewBox="0 0 320 34" aria-hidden="true" preserveAspectRatio="none">
+    <path d="M2 5Q160 30 318 5" fill="none" stroke="#33221a" stroke-width="3" stroke-linecap="round"/>
+    <g stroke="#33221a" stroke-width="2.4" stroke-linejoin="round">
+      <path d="M22 8l17 3-7 18Z" fill="#ff6b3f"/>
+      <path d="M58 13l17 2-7 18Z" fill="#ffc531"/>
+      <path d="M94 17l17 1-7 18Z" fill="#14a89a"/>
+      <path d="M130 19l17 0-7 18Z" fill="#e0487a"/>
+      <path d="M166 20l17-1-7 18Z" fill="#ffc531"/>
+      <path d="M202 19l17-1-7 18Z" fill="#14a89a"/>
+      <path d="M238 17l17-2-7 18Z" fill="#ff6b3f"/>
+      <path d="M274 13l17-3-7 18Z" fill="#e0487a"/>
+    </g>
+  </svg>`;
+}
+
 export function bazaarArt() {
-  return `<svg class="bazaar-art" viewBox="0 0 420 180" role="img" aria-label="Quyoshli bozorda uchta do‘kon">
-    <circle cx="330" cy="44" r="34" fill="#f6b93b" opacity=".95"/>
-    <circle cx="330" cy="44" r="46" fill="#f6b93b" opacity=".16"/>
-    <path d="M0 162 52 116l50 26 58-46 58 42 56-34 62 36 84-52v92H0Z" fill="#0a403b" opacity=".6"/>
-    <path d="M0 170 78 136l66 20 76-30 72 32 64-22 64 20v24H0Z" fill="#082f2c" opacity=".9"/>
-    <g>
-      <rect x="66" y="112" width="74" height="48" rx="2" fill="#fff6e5"/>
-      <rect x="96" y="128" width="20" height="32" fill="#0e5a53"/>
-      <rect x="72" y="122" width="18" height="12" rx="2" fill="#f6b93b"/>
-      <rect x="120" y="122" width="14" height="26" rx="2" fill="#e85d3f" opacity=".8"/>
-      <path d="M48 114h110l10-28H38Z" fill="#e85d3f"/>
-      <path d="M54 114h15l4-28H43ZM84 114h15l4-28H73ZM114 114h15l4-28H103ZM144 114h14v-28h-4Z" fill="#fff6e5"/>
-      <path d="M50 114 62 86h14l-6 28Z" fill="#ffcf70" opacity=".55"/>
+  return `<svg class="bazaar-art" viewBox="0 0 440 200" role="img" aria-label="Quyoshli bozorda rangli do‘konlar, daraxtlar va bayroqchalar">
+    <defs>
+      <linearGradient id="bq-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#8fe2f0"/>
+        <stop offset=".65" stop-color="#d8f5ef"/>
+        <stop offset="1" stop-color="#fff0c8"/>
+      </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="436" height="196" rx="26" fill="url(#bq-sky)"/>
+    <g fill="#fffaf0" opacity=".92">
+      <ellipse cx="88" cy="40" rx="26" ry="11"/>
+      <ellipse cx="112" cy="34" rx="18" ry="10"/>
+      <ellipse cx="338" cy="34" rx="24" ry="10"/>
+      <ellipse cx="360" cy="40" rx="17" ry="8"/>
     </g>
-    <g>
-      <path d="M152 160 176 58l32-12 32 12 24 102Z" fill="#f6b93b"/>
-      <path d="M176 58 208 70l32-24-32-12Z" fill="#ffd777"/>
-      <rect x="190" y="126" width="30" height="34" fill="#0e5a53"/>
-      <circle cx="208" cy="96" r="15" fill="#fff6e5"/>
-      <path d="M208 86v20M198 96h20" stroke="#e85d3f" stroke-width="4" stroke-linecap="round"/>
-      <path d="M176 58 158 72v10l18-12 32 24 32-24 6 12V72l-6-14-32 24Z" fill="#0e5a53"/>
-      <path d="M208 46V24" stroke="#fff6e5" stroke-width="3" stroke-linecap="round"/>
-      <path d="m208 24 22 7-22 8Z" fill="#e85d3f"/>
+    <g transform="translate(372 52)">
+      <g stroke="#ffc531" stroke-width="6" stroke-linecap="round">
+        <path d="M0-42V-32M0 32V42M-42 0h10M32 0h10M-30-30l7 7M23 23l7 7M30-30l-7 7M-23 23l-7 7"/>
+      </g>
+      <circle r="26" fill="#ffc531" stroke="#33221a" stroke-width="4"/>
+      <circle r="18" fill="#ffe27a"/>
     </g>
-    <g>
-      <rect x="292" y="116" width="70" height="46" rx="2" fill="#fff6e5"/>
-      <rect x="318" y="132" width="18" height="30" fill="#0e5a53"/>
-      <rect x="336" y="102" width="22" height="10" fill="#f6b93b"/>
-      <path d="M304 102h6v10h-6ZM316 102h6v10h-6ZM348 102h6v10h-6ZM360 102h4v10h-4Z" fill="#e85d3f" opacity=".75"/>
-      <path d="M276 118h102l12-28H264Z" fill="#0e5a53"/>
-      <path d="M282 118h15l5-28h-15ZM312 118h15l5-28h-15ZM342 118h15l5-28h-15ZM372 118h6l5-28h-6Z" fill="#f6b93b"/>
+    <path d="M2 138c44-34 96-32 138-4 46-38 114-38 162 4 44-28 92-26 136 2v58H2Z" fill="#7fd4c6"/>
+    <path d="M2 156c58-24 112-22 164 2 52-26 118-26 172 0 36-16 68-16 100-4v44H2Z" fill="#ffe2a8"/>
+    <path d="M2 176h436v22H2Z" fill="#f5c982"/>
+    <path d="M80 198c28-18 56-24 92-20 44-12 76-4 108 6 44-8 82-2 122 14Z" fill="#fff1d0" opacity=".8"/>
+
+    <!-- Chap do‘kon -->
+    <g transform="translate(38 82)">
+      <rect x="0" y="54" width="112" height="52" rx="5" fill="#fffaf0" stroke="#33221a" stroke-width="4"/>
+      <rect x="42" y="74" width="28" height="32" rx="3" fill="#14a89a" stroke="#33221a" stroke-width="3.4"/>
+      <circle cx="64" cy="90" r="2.4" fill="#ffc531"/>
+      <rect x="12" y="70" width="20" height="18" rx="3" fill="#ffc531" stroke="#33221a" stroke-width="3"/>
+      <rect x="84" y="70" width="18" height="18" rx="3" fill="#ff6b3f" stroke="#33221a" stroke-width="3"/>
+      <path d="M-6 58 4 22h104l10 36Z" fill="#ff6b3f" stroke="#33221a" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M6 56 14 24h12L20 56ZM34 56 40 24h12l-4 32ZM62 56 66 24h12l-2 32ZM90 56 94 24h10l4 32Z" fill="#fff1d0"/>
+      <path d="M-4 58h112l-3 10H-1Z" fill="#ffc531" stroke="#33221a" stroke-width="3.4" stroke-linejoin="round"/>
+      <rect x="58" y="12" width="4" height="14" fill="#33221a"/>
+      <path d="m62 12 22 6-22 7Z" fill="#ffc531" stroke="#33221a" stroke-width="2.6" stroke-linejoin="round"/>
     </g>
-    <g fill="#fff6e5" opacity=".7">
-      <circle cx="112" cy="72" r="3"/><circle cx="262" cy="46" r="3"/><circle cx="388" cy="88" r="2.5"/><circle cx="34" cy="80" r="2.5"/>
+
+    <!-- Markaziy gumbazli do‘kon -->
+    <g transform="translate(160 48)">
+      <rect x="0" y="88" width="120" height="68" rx="6" fill="#fffaf0" stroke="#33221a" stroke-width="4"/>
+      <path d="M0 88c8-34 27-52 60-52s52 18 60 52Z" fill="#14a89a" stroke="#33221a" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M24 70c6-16 18-26 36-26s30 10 36 26Z" fill="#35c0b4" opacity=".8"/>
+      <path d="M60 22v14" stroke="#33221a" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="60" cy="18" r="7" fill="#ffc531" stroke="#33221a" stroke-width="3.4"/>
+      <path d="M0 88h120l-5 12H5Z" fill="#ffc531" stroke="#33221a" stroke-width="3.6" stroke-linejoin="round"/>
+      <rect x="44" y="112" width="32" height="44" rx="4" fill="#0b6f68" stroke="#33221a" stroke-width="3.6"/>
+      <circle cx="70" cy="134" r="2.6" fill="#ffc531"/>
+      <circle cx="60" cy="88" r="13" fill="#fff1d0" stroke="#33221a" stroke-width="3.2"/>
+      <path d="m60 79 2.7 5.6 6.2.8-4.5 4.3 1.1 6.1L60 93l-5.5 2.8 1.1-6.1-4.5-4.3 6.2-.8Z" fill="#ff6b3f"/>
+      <rect x="12" y="104" width="20" height="18" rx="3" fill="#ffc531" stroke="#33221a" stroke-width="3"/>
+      <rect x="88" y="104" width="20" height="18" rx="3" fill="#ff6b3f" stroke="#33221a" stroke-width="3"/>
+    </g>
+
+    <!-- O‘ng do‘kon -->
+    <g transform="translate(300 90)">
+      <rect x="0" y="48" width="106" height="50" rx="5" fill="#fffaf0" stroke="#33221a" stroke-width="4"/>
+      <rect x="38" y="68" width="28" height="30" rx="3" fill="#ff6b3f" stroke="#33221a" stroke-width="3.4"/>
+      <rect x="12" y="64" width="18" height="16" rx="3" fill="#ffc531" stroke="#33221a" stroke-width="3"/>
+      <path d="M-7 52 2 18h102l9 34Z" fill="#14a89a" stroke="#33221a" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M8 50 15 20h12L20 50ZM36 50 41 20h12l-3 30ZM64 50 68 20h12l-2 30ZM92 50 95 20h8l5 30Z" fill="#fff1d0"/>
+      <path d="M-5 52h107l-3 10H-2Z" fill="#ffc531" stroke="#33221a" stroke-width="3.4" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Daraxtlar -->
+    <g stroke="#33221a" stroke-width="3.4">
+      <rect x="20" y="132" width="9" height="42" rx="4" fill="#a96632"/>
+      <circle cx="24" cy="124" r="23" fill="#3cae6e"/>
+      <circle cx="10" cy="134" r="15" fill="#54c47f"/>
+      <circle cx="37" cy="136" r="14" fill="#2f9860"/>
+      <rect x="405" y="138" width="9" height="38" rx="4" fill="#a96632"/>
+      <circle cx="409" cy="130" r="21" fill="#3cae6e"/>
+      <circle cx="394" cy="140" r="14" fill="#54c47f"/>
+      <circle cx="422" cy="142" r="13" fill="#2f9860"/>
+    </g>
+    <g fill="#ffc531">
+      <circle cx="18" cy="114" r="4"/><circle cx="34" cy="124" r="3.6"/><circle cx="400" cy="122" r="4"/><circle cx="419" cy="132" r="3.4"/>
+    </g>
+
+    <!-- Bayroqchalar -->
+    <path d="M62 70Q220 106 376 74" fill="none" stroke="#33221a" stroke-width="2.8"/>
+    <g stroke="#33221a" stroke-width="2.2" stroke-linejoin="round">
+      <path d="m82 73 12 2-5 14Z" fill="#ffc531"/>
+      <path d="m118 79 12 1-5 14Z" fill="#ff6b3f"/>
+      <path d="m154 83 12 1-5 14Z" fill="#e0487a"/>
+      <path d="m190 85 12 0-5 14Z" fill="#fffaf0"/>
+      <path d="m226 85 12 0-5 14Z" fill="#14a89a"/>
+      <path d="m262 83 12-1-5 14Z" fill="#ffc531"/>
+      <path d="m298 80 12-1-5 14Z" fill="#ff6b3f"/>
+      <path d="m334 76 12-2-5 14Z" fill="#e0487a"/>
     </g>
   </svg>`;
 }
@@ -64,8 +139,9 @@ export function profileScreen({ mode, draft }) {
 
   return `<div class="screen profile-screen">
     <section class="profile-hero" aria-label="Bozor Qiroli haqida">
+      ${buntingStrip()}
       ${brandBlock('lg')}
-      <span class="hero-kicker">2–4 o‘yinchi · 7 kun · bitta bozor</span>
+      <span class="hero-kicker">${icon('sparkles')} 2–4 o‘yinchi · 7 kun · bitta bozor</span>
       <h1>Do‘kon och,<br><span>bozorni zabt et!</span></h1>
       <p class="hero-text">Do‘stlaring bilan bir bozorda savdo qil: narxni to‘g‘ri qo‘y, mijozni tort va 7 kundan so‘ng qirol bo‘l!</p>
       <div class="hero-art">${bazaarArt()}</div>
@@ -149,8 +225,9 @@ export function roomsScreen(connected) {
 
     <main class="rooms-main">
       <section class="start-panel" aria-labelledby="start-title">
+        <div class="start-panel-sun" aria-hidden="true"></div>
         <div class="start-copy">
-          <span class="ribbon">Bozor darvozasi</span>
+          <span class="ribbon">${icon('store')} Bozor darvozasi</span>
           <h1 id="start-title">Xona och yoki mavjudiga qo‘shil!</h1>
           <p>Do‘stlaringni taklif qil — 2 dan 4 kishigacha bitta bozorda savdo qilib, qirollik uchun kurashasiz.</p>
         </div>
@@ -309,13 +386,21 @@ export function gameScreen(room, playerId) {
         <button type="button" class="code-chip game-code" id="copy-code-btn" title="Xona kodini nusxalash" aria-label="Xona kodini nusxalash: ${esc(room.code)}">Kod: <b>${esc(room.code)}</b> ${icon('copy')}</button>
         <span class="game-chip game-players" id="game-players-chip"></span>
         <span class="game-top-spacer"></span>
-        <button type="button" class="game-btn" id="game-chat-btn" aria-controls="game-chat-panel" aria-expanded="false" title="Chatni ochish">${icon('chat')} <span>Chat</span><i class="unread-badge" id="game-chat-unread" hidden>0</i></button>
+        <button type="button" class="game-btn game-btn-chat" id="game-chat-btn" aria-controls="game-chat-panel" aria-expanded="false" title="Chatni ochish">${icon('chat')} <span>Chat</span><i class="unread-badge" id="game-chat-unread" hidden>0</i></button>
         <button type="button" class="game-btn game-btn-exit" id="leave-room-btn" title="${esc(exitLabel)}" aria-label="${esc(exitLabel)}">${icon('logout')} <span>${esc(exitLabel)}</span></button>
       </header>
 
       <div class="game-welcome" id="game-welcome" aria-hidden="true">${icon('crown')} <span>Bozor darvozalari ochildi!</span></div>
       <div class="game-offline-warn" id="game-offline-warn" role="status" hidden></div>
-      <div class="game-hint" id="game-hint">${icon('info')} <span>Joystick / WASD — yurish · ekranni suring — kamera</span></div>
+      <div class="game-hint" id="game-hint">${icon('info')} <span class="hint-touch">Joystik — yurish · ekranni suring — kamera</span><span class="hint-desktop">WASD — yurish · sichqoncha — kamera</span></div>
+
+      <div class="game-keys" aria-hidden="true">
+        <span class="keys-cluster">
+          <kbd>W</kbd>
+          <span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+        </span>
+        <span class="keys-label">Yurish: WASD<br>Kamera: sichqoncha<br>Yaqinlashtirish: g‘ildirak</span>
+      </div>
 
       <div class="game-joystick" id="game-joystick" aria-label="Harakat joysticki">
         <div class="joystick-ring">
@@ -326,6 +411,12 @@ export function gameScreen(room, playerId) {
           <div class="joystick-knob" id="joystick-knob"></div>
         </div>
       </div>
+
+      <button type="button" class="game-action-btn" id="game-action-btn" aria-label="Sakra" title="Sakra">
+        <span class="action-shine" aria-hidden="true"></span>
+        ${icon('jump')}
+        <span class="action-text">Sakra</span>
+      </button>
 
       <aside class="game-chat panel" id="game-chat-panel" hidden aria-label="Xona chati">
         <div class="chat-head game-chat-head">

@@ -69,11 +69,19 @@ export class BazaarWorld {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 170);
-    this.hemi = new THREE.HemisphereLight(0xfff3dc, 0x8a6b4c, 1.05);
+    // Iliq quyoshli yorug‘lik: osmon-sariq, yerdan iliq qaytish va oltin quyosh nuri.
+    this.hemi = new THREE.HemisphereLight(0xfff0c8, 0xc98652, 1.28);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xffe4b8, 1.55);
-    this.sun.position.set(18, 30, 14);
+    this.sun = new THREE.DirectionalLight(0xffd58a, 1.95);
+    this.sun.position.set(22, 32, 16);
     this.scene.add(this.sun);
+    this.fill = new THREE.DirectionalLight(0x9fe7ff, 0.42);
+    this.fill.position.set(-18, 14, -20);
+    this.scene.add(this.fill);
+    if ('toneMapping' in renderer) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+    }
 
     // ---------- Kesh yordamchilari (scenery modullari ham ishlatadi) ----------
     this.geo = (key, make) => {
@@ -232,6 +240,8 @@ export class BazaarWorld {
     this.raf = 0;
     this.lastTime = 0;
     this.elapsed = 0;
+    this.actionTime = 0;
+    this.actionDuration = 0.62;
     this.fps = 0;
     this.fpsFrames = 0;
     this.fpsAt = 0;
@@ -552,6 +562,7 @@ export class BazaarWorld {
   }
 
   _animatePlayers(dt, now) {
+    if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - dt);
     for (const p of this.players.values()) {
       if (p.isLocal) {
         const moving = Boolean(this.localMoving && this.localReady);
@@ -571,13 +582,28 @@ export class BazaarWorld {
       p.ryaw += angleDelta(p.ryaw, targetYaw) * Math.min(1, dt * 12);
 
       const parts = p.parts;
-      const swing = Math.sin(p.animTime) * 0.62 * p.walkBlend;
+      const swing = Math.sin(p.animTime) * 0.68 * p.walkBlend;
       parts.legL.rotation.x = swing;
       parts.legR.rotation.x = -swing;
-      parts.armL.rotation.x = -swing * 0.8;
-      parts.armR.rotation.x = swing * 0.8;
+      parts.armL.rotation.x = -swing * 0.85;
+      parts.armR.rotation.x = swing * 0.85;
+
+      // Sakrash (action) animatsiyasi — faqat mahalliy o‘yinchi uchun.
+      let jump = 0;
+      let spin = 0;
+      if (p.isLocal && this.actionTime > 0) {
+        const progress = 1 - this.actionTime / this.actionDuration;
+        jump = Math.sin(progress * Math.PI) * 0.8;
+        spin = Math.sin(progress * Math.PI) * Math.PI * 2;
+        parts.armL.rotation.x = -2.1 * Math.sin(progress * Math.PI);
+        parts.armR.rotation.x = -2.1 * Math.sin(progress * Math.PI);
+      }
       parts.body.position.y =
-        Math.abs(Math.sin(p.animTime)) * 0.055 * p.walkBlend + Math.sin(p.animTime * 0.55) * 0.012 * (1 - p.walkBlend);
+        Math.abs(Math.sin(p.animTime)) * 0.065 * p.walkBlend +
+        Math.sin(p.animTime * 0.55) * 0.014 * (1 - p.walkBlend) +
+        jump;
+      parts.body.rotation.z = Math.sin(p.animTime) * 0.035 * p.walkBlend;
+      parts.body.rotation.y = spin;
       parts.root.position.set(p.rx, 0, p.rz);
       parts.root.rotation.y = p.ryaw;
       if (parts.ring) {
@@ -587,6 +613,11 @@ export class BazaarWorld {
       // Yurmayotgan (aloqasi uzilgan) o‘yinchini biroz xiralashtiramiz
       parts.root.visible = p.info.connected !== false || p.isLocal;
     }
+  }
+
+  /** Mahalliy qahramonning quvnoq sakrashi (action tugmasi). */
+  triggerAction() {
+    this.actionTime = this.actionDuration;
   }
 
   _updateCamera(dt) {

@@ -12,8 +12,11 @@ export function buildBuildings(w) {
   const stone = lam(PALETTE.stone);
   const gold = lam(PALETTE.gold);
   const cream = lam(PALETTE.cream);
-  const lampGlow = basic(0xffe39a);
+  const lampGlow = basic(0xffe9a6);
   const white = lam(0xffffff);
+  const awningCream = lam(0xfff6e0);
+  // Chodirlarning qirqim (scallop) bezaklari — bitta instanced to‘plamda
+  const scallopItems = [];
 
   const box = (parent, material, size, pos, opts = {}) =>
     mesh(
@@ -70,7 +73,28 @@ export function buildBuildings(w) {
     const awnMat = lamTex(`awnMat:${shop.accent}`, awnTex);
     mesh(geo('shopAwning', () => new THREE.BoxGeometry(5.1, 0.07, 1.5)), awnMat, g, 0, 2.86, 3.0, { rx: 0.3 });
     box(g, accent, [5.1, 0.16, 0.07], [0, 2.64, 3.71]);
+    box(g, gold, [5.24, 0.09, 0.1], [0, 2.56, 3.73]);
+
+    // Chodir chetidagi rang-barang scallop bezaklar
+    for (let i = 0; i < 9; i += 1) {
+      const lx = -2.24 + i * 0.56;
+      const cos = Math.cos(Math.atan2(-shop.x, -shop.z));
+      const sin = Math.sin(Math.atan2(-shop.x, -shop.z));
+      scallopItems.push({
+        x: shop.x + lx * cos + 3.76 * sin,
+        y: 2.47,
+        z: shop.z - lx * sin + 3.76 * cos,
+        sx: 0.17,
+        sy: 0.2,
+        sz: 0.17,
+        ry: Math.atan2(-shop.x, -shop.z),
+        color: i % 2 ? shop.accent : 0xfff6e0,
+      });
+    }
   });
+
+  // Do‘kon chodirlari scallop bezaklari
+  instanced(geo('shopScallop', () => new THREE.SphereGeometry(0.17, 6, 4)), white, scallopItems);
 
   // ---------- Savdo rastalar ----------
   STALLS.forEach((stall) => {
@@ -86,6 +110,25 @@ export function buildBuildings(w) {
     const awnMat = lamTex(`stallAwnMat:${stall.hue}`, awnTex);
     mesh(geo('stallCanopy', () => new THREE.BoxGeometry(2.7, 0.06, 2.4)), awnMat, g, 0, 2.58, 0.12, { rx: 0.22 });
     box(g, hue, [2.7, 0.18, 0.06], [0, 2.32, 1.3]);
+    box(g, gold, [2.78, 0.09, 0.09], [0, 2.43, 1.32]);
+
+    // Rasta chodiri chetida rangli scallop bezaklar (lokal guruh ichida)
+    for (let i = 0; i < 7; i += 1) {
+      const lx = -0.98 + i * 0.327;
+      mesh(
+        geo('stallScallop', () => new THREE.SphereGeometry(0.16, 6, 4)),
+        i % 2 ? hue : awningCream,
+        g,
+        lx,
+        2.2,
+        1.32,
+        { sy: 0.85, sz: 0.55 }
+      );
+    }
+
+    // Tepada kichik oltin yulduzcha-bayroqcha
+    box(g, woodDark, [0.045, 0.56, 0.045], [0, 2.86, 0.16]);
+    mesh(geo('stallFinial', () => new THREE.ConeGeometry(0.16, 0.38, 4)), gold, g, 0, 3.22, 0.16, { ry: Math.PI / 4 });
 
     // Tovarlar
     const goods = STALL_GOODS[stall.type] || STALL_GOODS.spice;
@@ -155,6 +198,27 @@ export function buildBuildings(w) {
     );
   }
 
+  // Daraxtlardagi rangli mevalar / sharlar (bir draw call)
+  const fruitGeo = geo('treeFruit', () => new THREE.SphereGeometry(0.16, 6, 4));
+  const fruitColors = [PALETTE.gold, PALETTE.coral, 0xfff6e0, PALETTE.pink];
+  const fruitItems = [];
+  TREES.forEach((t, i) => {
+    for (let k = 0; k < 4; k += 1) {
+      const a = (k / 4) * Math.PI * 2 + i * 0.85;
+      const rr = (1.24 - (k % 2) * 0.24) * t.scale;
+      fruitItems.push({
+        x: t.x + Math.cos(a) * rr,
+        y: (2.16 + (k % 2) * 0.4) * t.scale,
+        z: t.z + Math.sin(a) * rr,
+        sx: t.scale,
+        sy: t.scale,
+        sz: t.scale,
+        color: fruitColors[(i + k) % fruitColors.length],
+      });
+    }
+  });
+  instanced(fruitGeo, white, fruitItems);
+
   // ---------- Ko‘cha chiroqlari (instanced) ----------
   const lampMetal = lam(0x2f4c47);
   const lampCap = lam(0xb5822b);
@@ -174,8 +238,8 @@ export function buildBuildings(w) {
   // ---------- Shahar darvozalari ----------
   GATES.forEach((gate) => {
     const g = group(scene, gate.x, 0, gate.z, gate.direction === 1 ? Math.PI : 0);
-    const plaster = lam(0xecd3a4);
-    const plasterDark = lam(0xcfae7f);
+    const plaster = lam(0xffe6b8);
+    const plasterDark = lam(0xe2b27a);
     const teal = lam(PALETTE.tealMid);
 
     for (const sx of [-1, 1]) {
@@ -203,7 +267,7 @@ export function buildBuildings(w) {
   });
 
   // ---------- Ko‘cha uzra osilgan rangli bayroqchalar ----------
-  const buntingZ = [-22.6, -16.3, 16.5, 22.3];
+  const buntingZ = [-22.6, -16.3, -9.6, 9.6, 16.5, 22.3];
   const flagGeo = geo('buntingFlag', () => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.2, 0, 0, 0.2, 0, 0, 0, -0.46, 0], 3));
@@ -211,7 +275,7 @@ export function buildBuildings(w) {
     return g;
   });
   const flagMat = w.mat('buntingMat', () => new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
-  const flagColors = [PALETTE.gold, PALETTE.coral, PALETTE.tealMid, PALETTE.cream, 0x4f86c6];
+  const flagColors = [PALETTE.gold, PALETTE.coral, PALETTE.tealMid, PALETTE.cream, 0x5bb3f0, PALETTE.pink];
   const flagItems = [];
   const linePositions = [];
   let flagIndex = 0;

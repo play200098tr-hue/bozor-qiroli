@@ -11,12 +11,12 @@ export function buildGround(w) {
   const sky = tex('sky', makeSkyTexture);
   w.extraTextures.push(sky);
   scene.background = sky;
-  scene.fog = new THREE.Fog(0xffe1b6, 44, 88);
+  scene.fog = new THREE.Fog(0xffe8bd, 48, 94);
 
   // Chekka tuproq
   mesh(
     geo('ground', () => new THREE.PlaneGeometry(180, 180)),
-    lam(0xd9bb8d),
+    lam(0xeccb96),
     scene,
     0,
     -0.02,
@@ -37,9 +37,9 @@ export function buildGround(w) {
   );
 
   // Ko‘cha chetlari (bordyur)
-  const curb = lam(0xc2a576);
-  mesh(geo('curb', () => new THREE.BoxGeometry(0.26, 0.14, 68)), curb, scene, -3.86, 0.07, 0);
-  mesh(geo('curb', () => new THREE.BoxGeometry(0.26, 0.14, 68)), curb, scene, 3.86, 0.07, 0);
+  const curb = lam(0xd8ae6d);
+  mesh(geo('curb', () => new THREE.BoxGeometry(0.3, 0.17, 68)), curb, scene, -3.86, 0.08, 0);
+  mesh(geo('curb', () => new THREE.BoxGeometry(0.3, 0.17, 68)), curb, scene, 3.86, 0.08, 0);
 
   // Markaziy maydon
   const plazaTex = tex('plaza', makePlazaTexture);
@@ -53,8 +53,8 @@ export function buildGround(w) {
     { rx: -Math.PI / 2 }
   );
   mesh(
-    geo('plazaRim', () => new THREE.RingGeometry(PLAZA_RADIUS, PLAZA_RADIUS + 0.38, 48)),
-    lam(0xb99a6f),
+    geo('plazaRim', () => new THREE.RingGeometry(PLAZA_RADIUS, PLAZA_RADIUS + 0.42, 48)),
+    lam(0xe5b06a),
     scene,
     0,
     0.022,
@@ -63,8 +63,8 @@ export function buildGround(w) {
   );
   // Maydon tashqarisidagi yengil tosh halqa
   mesh(
-    geo('plazaOuter', () => new THREE.RingGeometry(PLAZA_RADIUS + 0.95, PLAZA_RADIUS + 1.12, 48)),
-    lam(0xcaa877),
+    geo('plazaOuter', () => new THREE.RingGeometry(PLAZA_RADIUS + 0.95, PLAZA_RADIUS + 1.14, 48)),
+    lam(0xf3cb8b),
     scene,
     0,
     0.02,
@@ -75,10 +75,10 @@ export function buildGround(w) {
   // ---------- Favvora ----------
   const f = group(scene, FOUNTAIN.x, 0, FOUNTAIN.z);
 
-  const stone = lam(0xcdb58d);
-  const lightStone = lam(0xf0dfbd);
-  const water = lam(0x49b6c8);
-  const waterLight = lam(0x8fdfec, { transparent: true, opacity: 0.85 });
+  const stone = lam(0xf0d2a0);
+  const lightStone = lam(0xfff1d2);
+  const water = lam(0x3fc4dc);
+  const waterLight = lam(0xa9eeff, { transparent: true, opacity: 0.9 });
   const gold = lam(PALETTE.gold);
 
   w.cyl(f, stone, [2.12, 2.28, 0.5, 12], [0, 0.25, 0]);
@@ -107,7 +107,7 @@ export function buildGround(w) {
   w.cyl(f, lightStone, [0.95, 0.34, 0.34, 12], [0, 2.15, 0]);
   const bowlWater = mesh(
     geo('fountainBowlWater', () => new THREE.CircleGeometry(0.8, 14)),
-    lam(0x6ccbd9),
+    lam(0x6fd8e8),
     f,
     0,
     2.33,
@@ -141,7 +141,7 @@ export function buildGround(w) {
   // Bayroqchalar (favvora atrofidagi ustunlarda emas, maydon chetida kichik gulzorlar)
   const flowerGeo = geo('flower', () => new THREE.SphereGeometry(0.11, 6, 4));
   const flowers = [];
-  const flowerColors = [0xe85d3f, 0xf6b93b, 0xffffff, 0xd85c8a];
+  const flowerColors = [0xff6b3f, 0xffc531, 0xffffff, 0xe0487a, 0x2ec8b8];
   for (let i = 0; i < 28; i += 1) {
     const a = (i / 28) * Math.PI * 2;
     const r = PLAZA_RADIUS - 0.55 + (i % 3) * 0.12;
@@ -155,6 +155,21 @@ export function buildGround(w) {
       { sy: 0.75 }
     );
     flowers.push({ mesh: m, phase: i * 0.7 });
+  }
+
+  // Favvora atrofida miltillovchi oltin uchqunlar
+  const sparkleGeo = geo('plazaSparkle', () => new THREE.OctahedronGeometry(0.09, 0));
+  const sparkles = [];
+  for (let i = 0; i < 10; i += 1) {
+    const m = mesh(
+      sparkleGeo,
+      w.basic(i % 2 ? 0xfff3b0 : 0xffffff),
+      f,
+      0,
+      1.4,
+      0
+    );
+    sparkles.push({ mesh: m, phase: (i / 10) * Math.PI * 2, radius: 1.25 + (i % 3) * 0.42, baseY: 1.25 + (i % 4) * 0.38 });
   }
 
   return {
@@ -171,6 +186,13 @@ export function buildGround(w) {
       }
       for (const fl of flowers) {
         fl.mesh.rotation.z = Math.sin(t * 1.6 + fl.phase) * 0.12;
+      }
+      for (const sp of sparkles) {
+        const a = sp.phase + t * 0.45;
+        sp.mesh.position.set(Math.sin(a) * sp.radius, sp.baseY + Math.sin(t * 1.8 + sp.phase) * 0.22, Math.cos(a) * sp.radius);
+        sp.mesh.rotation.y = t * 1.4 + sp.phase;
+        const pulse = 0.7 + 0.45 * Math.sin(t * 3.2 + sp.phase * 2);
+        sp.mesh.scale.setScalar(pulse);
       }
     },
   };

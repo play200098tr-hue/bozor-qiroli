@@ -6,9 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0e5a53" />
+    <meta name="theme-color" content="#ffc531" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="color-scheme" content="light" />
     <meta name="description" content="Bozor Qiroli — do‘stlaring bilan onlayn savdo jangi. 2–4 o‘yinchi, 7 kun, bitta bozor!" />
     <title>Bozor Qiroli — onlayn savdo jangi</title>
     <script type="module" src="/src/main.js"></script>
@@ -23,16 +24,19 @@
       <span>Internet aloqasi uzildi. Qayta ulanmoqda…</span>
     </div>
 
-    <div class="rotate-hint" aria-hidden="true">
-      <div class="rotate-phone">
-        <svg viewBox="0 0 64 64" width="58" height="58" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="20" y="8" width="24" height="48" rx="5" />
-          <path d="M50 22a24 24 0 0 1 4 18" />
-          <path d="m48 36 6 5 5-6" />
-        </svg>
+    <div class="rotate-hint" id="rotate-hint" role="status" aria-live="polite">
+      <div class="rotate-card">
+        <div class="rotate-phone">
+          <svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="19" y="6" width="26" height="52" rx="7" fill="#fffaf0"/>
+            <circle cx="32" cy="50" r="2.5" fill="currentColor" stroke="none"/>
+            <path d="M53 22a25 25 0 0 1 4 19"/>
+            <path d="m50 37 7 5 5-7"/>
+          </svg>
+        </div>
+        <strong>Telefonni yon tomonga buring</strong>
+        <span>Bozor Qiroli yon ekranda yanada qulay!</span>
       </div>
-      <strong>Telefonni yonboshlab ushlang</strong>
-      <span>Bozor Qiroli gorizontal ekranda qulayroq</span>
     </div>
 
   </body>

@@ -25,7 +25,7 @@ export function buildSkyline(w) {
         sx: s,
         sy: s * (0.85 + rng() * 0.35),
         sz: s,
-        color: pick([PALETTE.tealMid, 0x1c746b, PALETTE.gold, 0xd8a94a]),
+        color: pick([PALETTE.tealMid, PALETTE.coral, PALETTE.gold, 0x5bb3f0]),
       });
     }
   };
@@ -80,8 +80,8 @@ export function buildSkyline(w) {
     { x: -17.6, z: 34.5, h: 14.8 },
     { x: 17.6, z: 34.5, h: 15.8 },
   ];
-  const sand = lam(0xe9d3ad);
-  const teal = lam(0x1c746b);
+  const sand = lam(0xffe3b4);
+  const teal = lam(0x1fb3a3);
   const gold = lam(PALETTE.gold);
   instanced(
     geo('minaretBody', () => new THREE.CylinderGeometry(0.62, 0.9, 1, 8).translate(0, 0.5, 0)),
@@ -104,12 +104,24 @@ export function buildSkyline(w) {
     minarets.map((m) => ({ x: m.x, y: m.h + 2.16, z: m.z }))
   );
 
-  // Quyosh
-  const sunMat = w.mat('sunMat', () => new THREE.MeshBasicMaterial({ color: 0xffd978, fog: false }));
+  // Quyosh va iliq yog‘du
+  const sunMat = w.mat('sunMat', () => new THREE.MeshBasicMaterial({ color: 0xffd45c, fog: false }));
   w.mesh(geo('sunDisc', () => new THREE.SphereGeometry(1, 12, 8)), sunMat, scene, -34, 23, -72, {
-    sx: 5.6,
-    sy: 5.6,
-    sz: 5.6,
+    sx: 5.8,
+    sy: 5.8,
+    sz: 5.8,
+  });
+  const glowMat = w.mat('sunGlowMat', () => new THREE.MeshBasicMaterial({
+    color: 0xffe08a,
+    transparent: true,
+    opacity: 0.26,
+    fog: false,
+    depthWrite: false,
+  }));
+  w.mesh(geo('sunGlow', () => new THREE.SphereGeometry(1, 14, 10)), glowMat, scene, -34, 23, -72, {
+    sx: 8.4,
+    sy: 8.4,
+    sz: 8.4,
   });
 
   // Bulutlar (bitta InstancedMesh, sekin aylanadi)
@@ -126,7 +138,7 @@ export function buildSkyline(w) {
     cloudItems.push({ x: cx + 2.4 * s, y: cy + 0.35 * s, z: cz + 0.3, sx: 3.2 * s, sy: 1.05 * s, sz: 2.0 * s });
     cloudItems.push({ x: cx - 2.5 * s, y: cy + 0.15 * s, z: cz - 0.3, sx: 2.8 * s, sy: 0.95 * s, sz: 1.9 * s });
   }
-  const cloudMat = w.mat('cloudMat', () => new THREE.MeshBasicMaterial({ color: 0xfff7e8 }));
+  const cloudMat = w.mat('cloudMat', () => new THREE.MeshBasicMaterial({ color: 0xfffaf0 }));
   instanced(geo('cloudPuff', () => new THREE.IcosahedronGeometry(1, 1)), cloudMat, cloudItems, cloudGroup);
 
   return { cloudGroup, sunMat };

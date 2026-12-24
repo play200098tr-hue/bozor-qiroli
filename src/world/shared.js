@@ -7,37 +7,38 @@ import { CONFIG } from '../../config.js';
 export const CAM = CONFIG.world.camera;
 
 export const PALETTE = {
-  plaster: [0xf3e0bd, 0xecd4ad, 0xf6e7c9, 0xe8cda6],
-  plasterDark: 0xc9a97b,
-  teal: 0x0e5a53,
-  tealDeep: 0x0a403b,
-  tealMid: 0x2f8f83,
-  gold: 0xf6b93b,
-  goldSoft: 0xffe8ad,
-  coral: 0xe85d3f,
-  coralDeep: 0xc24328,
-  cream: 0xfff6e5,
+  plaster: [0xfff0d2, 0xffe4bd, 0xfff6e2, 0xf9d9ae],
+  plasterDark: 0xe2b884,
+  teal: 0x12a595,
+  tealDeep: 0x0b7a70,
+  tealMid: 0x2ec8b8,
+  gold: 0xffc531,
+  goldSoft: 0xffe07a,
+  coral: 0xff6b3f,
+  coralDeep: 0xd6471f,
+  pink: 0xe0487a,
+  cream: 0xfff6e0,
   paper: 0xfffaf0,
-  stone: 0xd8c19a,
-  stoneDark: 0xb99a6f,
-  wood: 0x9b6a3c,
-  woodDark: 0x6b4426,
-  leaf: [0x3f8d5a, 0x358252, 0x4b9a63, 0x2f7a4c],
-  water: 0x49b6c8,
-  waterLight: 0x9fe4ef,
-  skin: [0xf2c29b, 0xdba27a, 0xf4cba7, 0xc98c63, 0xb77a52, 0xd9a074, 0xae724c, 0x8c5a3c],
-  shirt: [0x0e5a53, 0xe85d3f, 0xf6b93b, 0x2f8f83, 0x4f86c6, 0x8c6bd8, 0xc95d7a, 0x2c9a6a],
-  pants: [0x233b3a, 0x3d2f2a, 0x2c3e57, 0x4a3f36],
-  hat: [0xf6b93b, 0x0e5a53, 0xe85d3f, 0xfff6e5, 0x8c6bd8],
+  stone: 0xf0d6a6,
+  stoneDark: 0xd4ab74,
+  wood: 0xc07a3e,
+  woodDark: 0x7c4a25,
+  leaf: [0x45b85c, 0x3aa94f, 0x63cf6f, 0x2f9a49],
+  water: 0x3fc4dc,
+  waterLight: 0xa9eeff,
+  skin: [0xf6c9a0, 0xdfa67e, 0xf8d0ad, 0xcc9066, 0xba7e56, 0xdb9f76, 0xb2764e, 0x91603f],
+  shirt: [0x0fa696, 0xff6b3f, 0xffc531, 0x35c2b3, 0x4f9ee8, 0x9a7ae6, 0xe0487a, 0x35b36b],
+  pants: [0x2c3e4a, 0x4a3528, 0x34476b, 0x5c4636],
+  hat: [0xffc531, 0x12a595, 0xff6b3f, 0xfff6e0, 0x9a7ae6],
   hair: 0x2a211c,
-  city: [0xe9d3ad, 0xdfc397, 0xf1dfc0, 0xd8b98a, 0xe4c8a0, 0x2f6f6a, 0xc65f45, 0xead8b8],
+  city: [0xffe0b0, 0xf6cf9a, 0xffe9c6, 0xecc490, 0xf8d5a4, 0x38b7a8, 0xff7b52, 0xffd76b],
 };
 
 export const STALL_GOODS = {
-  spice: [0xf6b93b, 0xe85d3f, 0xd9902a],
-  fruit: [0xe85d3f, 0xf6b93b, 0x5aa85e],
-  textile: [0x2f8f83, 0x4f86c6, 0xfff4d6],
-  bakery: [0xd9a441, 0xc98a35, 0xe8b766],
+  spice: [0xffc531, 0xff6b3f, 0xf09a1f],
+  fruit: [0xff5a36, 0xffc531, 0x5cc45e],
+  textile: [0x2ec8b8, 0x4f9ee8, 0xfff4d6],
+  bakery: [0xe8b04b, 0xd99738, 0xf4c56c],
 };
 
 export function clamp(v, lo, hi) {
@@ -101,10 +102,10 @@ export function canvasTexture(width, height, draw, { repeatX = 1, repeatY = 1 } 
 export function makeSkyTexture() {
   return canvasTexture(8, 256, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#3d8cbc');
-    g.addColorStop(0.38, '#82c0d8');
-    g.addColorStop(0.68, '#ffe0b4');
-    g.addColorStop(1, '#ffedcf');
+    g.addColorStop(0, '#45aee6');
+    g.addColorStop(0.36, '#86dcf1');
+    g.addColorStop(0.64, '#ffe7b0');
+    g.addColorStop(1, '#fff3d4');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   });
@@ -115,9 +116,9 @@ export function makeCobbleTexture(repeatX, repeatY) {
     128,
     128,
     (ctx, w, h) => {
-      ctx.fillStyle = '#c4a778';
+      ctx.fillStyle = '#e9cb98';
       ctx.fillRect(0, 0, w, h);
-      const colors = ['#dcc59c', '#d2b98d', '#e2cda6', '#cdb183', '#d8c096'];
+      const colors = ['#fbe4b8', '#f4d49f', '#fff0cd', '#efcc96', '#f8dfb0', '#ffd9a0'];
       const rng = mulberry32(7);
       const rows = 4;
       const cols = 4;
@@ -146,7 +147,7 @@ export function makePlazaTexture() {
   return canvasTexture(512, 512, (ctx, w, h) => {
     const cx = w / 2;
     const cy = h / 2;
-    ctx.fillStyle = '#e6cfa6';
+    ctx.fillStyle = '#f7dca8';
     ctx.fillRect(0, 0, w, h);
 
     const sectors = 20;
@@ -155,17 +156,17 @@ export function makePlazaTexture() {
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, 246, (i / sectors) * Math.PI * 2, ((i + 1) / sectors) * Math.PI * 2);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(190,155,105,0.22)';
+      ctx.fillStyle = 'rgba(232,164,74,0.24)';
       ctx.fill();
     }
 
     const rings = [
-      [249, 238, '#b8955f'],
-      [234, 227, '#f3e2c2'],
-      [182, 174, '#c9a978'],
-      [170, 164, '#efdcb9'],
-      [114, 106, '#c9a978'],
-      [102, 96, '#f1dfbe'],
+      [249, 238, '#e3a85e'],
+      [234, 227, '#fff1d2'],
+      [182, 174, '#f0bb74'],
+      [170, 164, '#ffefcf'],
+      [114, 106, '#f0bb74'],
+      [102, 96, '#fff3d8'],
     ];
     for (const [ro, ri, col] of rings) {
       ctx.beginPath();
@@ -174,17 +175,17 @@ export function makePlazaTexture() {
       ctx.fill();
       ctx.beginPath();
       ctx.arc(cx, cy, ri, 0, Math.PI * 2);
-      ctx.fillStyle = '#e6cfa6';
+      ctx.fillStyle = '#f7dca8';
       ctx.fill();
     }
 
-    ctx.strokeStyle = '#1c746b';
+    ctx.strokeStyle = '#12a595';
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(cx, cy, 224, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(140,105,65,0.45)';
+    ctx.strokeStyle = 'rgba(176,118,54,0.45)';
     ctx.lineWidth = 3;
     for (let i = 0; i < sectors; i += 1) {
       const a = (i / sectors) * Math.PI * 2;
@@ -194,7 +195,7 @@ export function makePlazaTexture() {
       ctx.stroke();
     }
 
-    ctx.fillStyle = '#1c746b';
+    ctx.fillStyle = '#12a595';
     for (let i = 0; i < sectors; i += 1) {
       const a = ((i + 0.5) / sectors) * Math.PI * 2;
       ctx.beginPath();

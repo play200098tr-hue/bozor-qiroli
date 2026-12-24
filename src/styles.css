@@ -1,26 +1,33 @@
+/* ============================================================
+   Bozor Qiroli — yorqin multfilm bozori uslubi
+   Bitta iliq palitra: quyosh sarig‘i, marjon, feruza, qaymoq va siyoh.
+   ============================================================ */
 :root {
-  --ink: #17332f;
-  --ink-2: #2b4a45;
-  --teal: #0e5a53;
-  --teal-deep: #0a403b;
-  --teal-soft: #d9ebe5;
-  --gold: #f6b93b;
-  --gold-soft: #ffe8ad;
-  --cream: #f4ead7;
+  --ink: #3a2214;
+  --ink-2: #5f4130;
+  --teal: #14a89a;
+  --teal-deep: #0b7c72;
+  --teal-soft: #d9f6ee;
+  --gold: #ffc531;
+  --gold-soft: #ffe9a6;
+  --cream: #fff2d3;
   --paper: #fffaf0;
-  --coral: #e85d3f;
-  --coral-dark: #8f2f1b;
-  --coral-soft: #ffe0d7;
-  --green: #2c9a6a;
-  --green-soft: #dff4e8;
-  --red: #c53a2f;
-  --red-soft: #fde1dc;
-  --muted: #697b75;
-  --line: #d5c6a9;
-  --radius: 18px;
-  --font: 'Segoe UI', 'Trebuchet MS', system-ui, -apple-system, sans-serif;
-  --font-display: 'Trebuchet MS', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --shadow: 0 5px 0 rgba(23, 51, 47, 0.14), 0 16px 32px rgba(23, 51, 47, 0.11);
+  --coral: #ff6b3f;
+  --coral-dark: #c53d18;
+  --coral-soft: #ffe2d3;
+  --pink: #e0487a;
+  --sky: #8fe2f0;
+  --green: #3cae6e;
+  --green-soft: #dcf6e5;
+  --red: #d8422f;
+  --red-soft: #ffe0d9;
+  --muted: #8a6c50;
+  --line: #e6d2a8;
+  --radius: 22px;
+  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Arial Rounded MT Bold', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Arial Rounded MT Bold', ui-rounded, 'SF Pro Rounded', 'Nunito', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  --shadow: 0 6px 0 rgba(58, 34, 20, 0.18), 0 18px 34px rgba(58, 34, 20, 0.14);
+  --button-shadow: 0 4px 0 rgba(58, 34, 20, 0.28);
 }
 
 *,
@@ -40,10 +47,11 @@ body {
   color: var(--ink);
   background-color: var(--cream);
   background-image:
-    radial-gradient(circle at 8% 12%, rgba(246, 185, 59, 0.32), transparent 34%),
-    radial-gradient(circle at 93% 90%, rgba(14, 90, 83, 0.2), transparent 38%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%2317332f' stroke-opacity='.065' stroke-width='1.5'%3E%3Cpath d='M44 10 54 34 78 44 54 54 44 78 34 54 10 44 34 34Z'/%3E%3Cpath d='M44 24 50 38 64 44 50 50 44 64 38 50 24 44 38 38Z'/%3E%3Ccircle cx='44' cy='44' r='4'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: auto, auto, 88px 88px;
+    radial-gradient(circle at 8% 10%, rgba(255, 197, 49, 0.5), transparent 32%),
+    radial-gradient(circle at 95% 88%, rgba(20, 168, 154, 0.26), transparent 40%),
+    radial-gradient(circle at 78% 6%, rgba(255, 107, 63, 0.24), transparent 30%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%233a2214' stroke-opacity='.07' stroke-width='2'%3E%3Cpath d='M48 10 60 36 86 48 60 60 48 86 36 60 10 48 36 36Z'/%3E%3Ccircle cx='48' cy='48' r='6'/%3E%3Cpath d='M48 24v10M48 62v10M24 48h10M62 48h10'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: auto, auto, auto, 96px 96px;
   overflow: hidden;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;

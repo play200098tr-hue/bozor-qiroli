@@ -5,6 +5,7 @@ Mobil brauzer uchun **2–4 o‘yinchi** onlayn savdo simulyatori: do‘stlaring
 - **Mijoz:** Vite + sof JavaScript (ES modullar) + Three.js (3D bozor ko‘chasi uchun). Tashqi rasm/shrift yuklanmaydi.
 - **Server:** Node.js + Express + Socket.IO. Xona holati, 3D ko‘chadagi joylashuv, harakat, pul, ombor, taymer va natijalar faqat serverda hisoblanadi.
 - **Til:** butun interfeys, tugmalar va xatolar — o‘zbek lotin yozuvida.
+- **Ko‘rinish:** yorqin multfilm bozori uslubi — iliq palitra, yumaloq shrift, katta 3D tugmalar, ikonkalar, yumshoq animatsiyalar va WebAudio bosish tovushlari (tashqi rasm/shrift/audio fayllarsiz).
 - **Holat:** **2-bosqich tugallandi** (profil + xonalar + lobbi + 3D bozor ko‘chasi va birgalikdagi harakat). Keyingi bosqichlar pastda.
 
 ---
@@ -36,9 +37,10 @@ Mobil brauzer uchun **2–4 o‘yinchi** onlayn savdo simulyatori: do‘stlaring
 - Xona egasi o‘yinni boshlashi bilan lobbi o‘rnini **3D bozor ko‘chasi** egallaydi: markazda favvora va gulzor, atrofda do‘konlar (gumbazli peshtoqlar, chodirlar, chiroqlar), savdo rastalar, archalar, daraxtlar, skameykalar, chiroq ustunlari, kamalak bayroqchalar va ufqda shahar silueti. Hammasi primitiv geometriyadan (low-poly) yasalgan; teksturalar brauzer canvas’ida chiziladi — tashqi fayl yuklanmaydi.
 - Har bir o‘yinchi (va bot) o‘ziga xos **3D qahramon** bilan sahnada turadi: rasm/avatar ranglariga mos kiyim, yuradigan oyoq-qo‘llar, yurish animatsiyasi. Ustida o‘zbekcha **ism belgisi** («Siz», «Egasi», «Bot» teglari, o‘qilmagan belgi) turadi; belgilar kamera orqasida qolsa yashiriladi.
 - **Boshqarish:**
-  - Telefonda: chap pastdagi **virtual joystik**ni barmoq bilan suring.
+  - Telefonda: chap pastdagi **virtual joystik**ni barmoq bilan suring; o‘ng pastdagi **Sakra** tugmasi qahramonni quvnoq sakratadi.
   - Kompyuterda: **WASD** yoki **strelka** tugmalari (kameraga nisbatan yo‘nalish), xohlasangiz sichqoncha bilan joystikni torting.
   - **Kamera:** sahnani barmoq/sichqoncha bilan suring — aylana boshlaydi; ikki barmoq bilan chimchilash yoki **g‘ildirak** — yaqinlashtiradi/uzoqlashtiradi. Kamera o‘yinchingizni yumshoq kuzatib boradi.
+- **Telefon ekrani:** o‘yin ochilganda brauzer imkon bersa **to‘liq ekran** va **landscape** rejimga o‘tishga urinadi; birinchi tegishda qayta uriniladi. Yon ekranga o‘tib bo‘lmasa yoki telefon tik turgan bo‘lsa, «Telefonni yon tomonga buring» eslatmasi ko‘rsatiladi. Barcha teginish nishonlari kamida 48 px, sahifa aylanmaydi va masshtablanmaydi.
 - **Server vakolati:** harakat serverda 50 ms oraliqda hisoblanadi. Mijoz faqat yo‘nalish kiritmasini (`game:input`) yuboradi; server to‘siqlar (favvora, do‘konlar, rastalar, daraxtlar, ustunlar), devor chegaralari va tezlikni o‘zi tekshiradi, kirish normallashtiriladi, sekundiga 45 tadan ortiq kiritma rad etiladi, 320 ms kiritma kelmasa o‘yinchi to‘xtaydi. Server `game:state` ni barcha o‘yinchilarga tarqatadi (3 xona aniqlikda yaxlitlab).
 - **Mijozda silliqlash:** o‘z harakatingiz darhol ko‘rinadi (bashorat), so‘ng server holati bilan moslashtiriladi; boshqa o‘yinchilar va botlar holati yumshoq lerp bilan harakatlanadi.
 - **Botlar:** bo‘sh joylar boshlashda botlar bilan to‘ladi; ular favvora atrofidagi 8 nuqta bo‘ylab mustaqil sayr qiladi, to‘siqlarga urilmaydi.
@@ -111,7 +113,7 @@ npm run test:stage2
 
 1. Yuqoridagi kabi 2 kishi bilan xona ochib, ikkalangiz ham tayyor bo‘ling va egasi o‘yinni boshlasin. Ikkala oynada ham «Bozor darvozalari ochildi!» banneri bilan 3D ko‘cha yuklanadi (yuklanish paytida «Bozor ko‘chasi yuklanmoqda…» ko‘rinadi).
 2. **Kompyuterda:** o‘yin maydoniga bir marta bosing, **W/A/S/D** yoki strelkalar bilan yuring — qahramon kameraga nisbatan harakatlanadi, oyoqlari qadam tashlaydi. Ikkinchi oynada ham birinchi o‘yinchining yurishi darhol ko‘rinadi.
-3. **Telefonda:** chap pastdagi joystikni barmoq bilan torting; sahifani barmoq bilan surib kamerani aylantiring, ikki barmoq bilan chimchilab (yoki g‘ildirak bilan) yaqinlashtiring. Kompyuterda sahifani sichqoncha bilan surib kamera aylantiriladi.
+3. **Telefonda:** chap pastdagi joystikni barmoq bilan torting; o‘ng pastdagi **Sakra** tugmasini bosing — qahramon sakrab, aylanadi. Sahifani barmoq bilan surib kamerani aylantiring, ikki barmoq bilan chimchilab (yoki g‘ildirak bilan) yaqinlashtiring. Kompyuterda sahifani sichqoncha bilan surib kamera aylantiriladi. O‘yin ochilganda telefon imkon bersa to‘liq ekran va landscape rejimga o‘tadi; tik ushlansa «Telefonni yon tomonga buring» eslatmasi chiqadi.
 4. **To‘siqlar:** favvora, do‘konlar, rastalar, daraxtlar va ustunlar ichidan o‘tib bo‘lmaydi; devor bo‘ylab sirg‘alib yoniga o‘tish mumkin. Ko‘cha chegarasidan tashqariga chiqib bo‘lmaydi.
 5. **Bot:** bo‘sh joyga qo‘shilgan bot favvora atrofida o‘zi aylanib yuradi; unga tegsa ham o‘tib ketmaydi.
 6. **Chat:** o‘ng yuqoridagi **Chat** tugmasini bosing, xabar yozing — ikkinchi oynada matn paydo bo‘ladi. Chat yopiq paytda kelgan xabar uchun tugmada qizil raqamli belgi chiqadi; chatni ochsangiz belgi yo‘qoladi. **Escape** ham chatni yopadi.
@@ -194,18 +196,21 @@ server/
 src/
   main.js               Holat mashinasi, ekranlar, modal/toast, socket hodisalari, 3D sahna ulanishi
   templates.js          Ekran va komponentlarning xavfsiz HTML shablonlari
-  styles.css            Butun vizual uslub, o‘yin HUD/joystik/chat panel va mobil-landscape moslashuvi
-  world3d.js            BazaarWorld: Three.js renderer, sahna, o‘yinchi rejimi, sinxronizatsiya (lazy chunk)
+  styles.css            Asosiy tuzilma va mobil-landscape moslashuvi
+  theme.css             Yorqin multfilm bozori mavzusi: palitra, 3D tugmalar, animatsiyalar, HUD
+  sfx.js                WebAudio bosish/toast/sakrash tovushlari (tashqi audio faylsiz)
+  display.js            Telefonda to‘liq ekran + landscape urinishi va tik holat eslatmasi
+  world3d.js            BazaarWorld: Three.js renderer, iliq yorug‘lik, sahna, sinxronizatsiya (lazy chunk)
   world/
     shared.js           Palitra, kamera sozlamalari, canvas teksturalar, yordamchilar
     ground.js           Maydon, plitka, favvora, gulzorlar
-    buildings.js        Do‘konlar, rastalar, daraxtlar, chiroqlar, archalar, bayroqchalar
-    skyline.js          Ufq silueti, o‘rmon, bulutlar
+    buildings.js        Do‘konlar, rastalar, chodirlar, daraxtlar, chiroqlar, archalar, bayroqchalar
+    skyline.js          Ufq silueti, o‘rmon, bulutlar, quyosh
     scenery.js          Qo‘shimcha bezaklar
     character.js        Low-poly qahramon modeli va yurish animatsiyasi
     controls.js         Joystik, klaviatura, kamera surish/zoom boshqaruvi
   avatars.js            8 ta inline SVG tayyor rasm + rasm manzili
-  icons.js              Inline SVG ikonkalar
+  icons.js              Inline SVG ikonkalar va yangi brend belgisi
   dom.js                Yordamchi DOM funksiyalari (esc, formatTime, focus trap)
   profileStore.js       Profil/sessiya saqlash, rasmni 128×128 ga keltirish
   socket.js             Socket.IO mijozi va so‘rov/ack yordamchisi
