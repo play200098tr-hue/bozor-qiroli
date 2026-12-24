@@ -1,0 +1,774 @@
+// Bozor Qiroli — 2-bosqich: 3D bozor ko‘chasi, belgilar va birgalikdagi harakat.
+// Harakat serverda hisoblanadi; mijoz ozgina oldindan hisoblash (prediction) qiladi
+// va server holatiga yumshoq moslashadi.
+
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { avatarSrc } from './avatars.js';
+import { fullName } from './dom.js';
+import { icon } from './icons.js';
+import { resolveWorldMove, spawnForSlot } from '../world.js';
+import { CAM, clamp, hashString } from './world/shared.js';
+import { buildScenery } from './world/scenery.js';
+import { pickCharacterLook, createCharacter } from './world/character.js';
+import { attachControls } from './world/controls.js';
+
+const WORLD_CFG = CONFIG.world;
+
+function webglError() {
+  const error = new Error(
+    '3D ko‘chani ochib bo‘lmadi. Brauzeringiz WebGL’ni qo‘llab-quvvatlamayotganga o‘xshaydi. Boshqa brauzer yoki qurilmada urinib ko‘ring.'
+  );
+  error.code = 'WEBGL_UNAVAILABLE';
+  return error;
+}
+
+function round3(v) {
+  return Math.round(v * 1000) / 1000;
+}
+
+function angleDelta(from, to) {
+  let d = to - from;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  return d;
+}
+
+export class BazaarWorld {
+  constructor({ mount, labelsRoot, localPlayerId, onInput, isOnline }) {
+    if (!mount || !labelsRoot) throw new Error('3D sahna uchun joy topilmadi.');
+    this.mount = mount;
+    this.labelsRoot = labelsRoot;
+    this.localPlayerId = localPlayerId;
+    this.onInput = typeof onInput === 'function' ? onInput : null;
+    this.isOnline = typeof isOnline === 'function' ? isOnline : () => true;
+
+    this.geoCache = new Map();
+    this.matCache = new Map();
+    this.texCache = new Map();
+    this.extraTextures = [];
+    this._listeners = [];
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: (window.devicePixelRatio || 1) < 1.6,
+        alpha: false,
+        stencil: false,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      throw webglError();
+    }
+    if (!renderer || !renderer.getContext()) throw webglError();
+    this.renderer = renderer;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.canvas = renderer.domElement;
+    this.canvas.className = 'game-canvas';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    mount.appendChild(this.canvas);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 170);
+    this.hemi = new THREE.HemisphereLight(0xfff3dc, 0x8a6b4c, 1.05);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffe4b8, 1.55);
+    this.sun.position.set(18, 30, 14);
+    this.scene.add(this.sun);
+
+    // ---------- Kesh yordamchilari (scenery modullari ham ishlatadi) ----------
+    this.geo = (key, make) => {
+      let g = this.geoCache.get(key);
+      if (!g) {
+        g = make();
+        this.geoCache.set(key, g);
+      }
+      return g;
+    };
+    this.mat = (key, make) => {
+      let m = this.matCache.get(key);
+      if (!m) {
+        m = make();
+        this.matCache.set(key, m);
+      }
+      return m;
+    };
+    this.tex = (key, make) => {
+      let t = this.texCache.get(key);
+      if (!t) {
+        t = make();
+        this.texCache.set(key, t);
+      }
+      return t;
+    };
+    this.lam = (color, opts = {}) =>
+      this.mat(`lam|${color}|${JSON.stringify(opts)}`, () => new THREE.MeshLambertMaterial({ color, ...opts }));
+    this.lamTex = (key, texture, opts = {}) =>
+      this.mat(`lamTex|${key}|${JSON.stringify(opts)}`, () => new THREE.MeshLambertMaterial({ map: texture, ...opts }));
+    this.basic = (color, opts = {}) =>
+      this.mat(`basic|${color}|${JSON.stringify(opts)}`, () => new THREE.MeshBasicMaterial({ color, ...opts }));
+    this.standard = (color) =>
+      this.mat(
+        `std|${color}`,
+        () => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.86, metalness: 0 })
+      );
+
+    this.group = (parent, x = 0, y = 0, z = 0, ry = 0) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      if (ry) g.rotation.y = ry;
+      parent.add(g);
+      return g;
+    };
+
+    this.mesh = (geometry, material, parent, x = 0, y = 0, z = 0, opts = {}) => {
+      const m = new THREE.Mesh(geometry, material);
+      m.position.set(x, y, z);
+      if (opts.rx) m.rotation.x = opts.rx;
+      if (opts.ry) m.rotation.y = opts.ry;
+      if (opts.rz) m.rotation.z = opts.rz;
+      if (opts.sx !== undefined || opts.sy !== undefined || opts.sz !== undefined) {
+        m.scale.set(opts.sx ?? 1, opts.sy ?? 1, opts.sz ?? 1);
+      }
+      parent.add(m);
+      return m;
+    };
+
+    this.cyl = (parent, material, [rt, rb, h, seg], [x, y, z], opts) =>
+      this.mesh(
+        this.geo(`cyl:${rt}:${rb}:${h}:${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)),
+        material,
+        parent,
+        x,
+        y,
+        z,
+        opts
+      );
+
+    this.cone = (parent, material, [r, h, seg], [x, y, z], opts) =>
+      this.mesh(
+        this.geo(`cone:${r}:${h}:${seg}`, () => new THREE.ConeGeometry(r, h, seg)),
+        material,
+        parent,
+        x,
+        y,
+        z,
+        opts
+      );
+
+    this.sphere = (parent, material, [r, ws, hs], [x, y, z], opts) =>
+      this.mesh(
+        this.geo(`sphere:${r}:${ws}:${hs}`, () => new THREE.SphereGeometry(r, ws, hs)),
+        material,
+        parent,
+        x,
+        y,
+        z,
+        opts
+      );
+
+    this.instanced = (geometry, material, items, parent = this.scene) => {
+      if (!items.length) return null;
+      const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+      const dummy = new THREE.Object3D();
+      const color = new THREE.Color();
+      for (let i = 0; i < items.length; i += 1) {
+        const it = items[i];
+        dummy.position.set(it.x || 0, it.y || 0, it.z || 0);
+        dummy.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
+        dummy.scale.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        if (it.color !== undefined) {
+          color.set(it.color);
+          mesh.setColorAt(i, color);
+        }
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.frustumCulled = false;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    // ---------- Sahna ----------
+    this.scenery = buildScenery(this);
+
+    // ---------- Holat ----------
+    this.players = new Map();
+    this.local = null;
+    this.spawnSlot = 0;
+
+    this.camYaw = 0;
+    this.camPitch = CAM.pitch;
+    this.camDist = CAM.distance;
+    this.followX = 0;
+    this.followZ = CONFIG.world.spawnPoints[0]?.z ?? 9.4;
+    this.lookVec = new THREE.Vector3();
+    this._v = new THREE.Vector3();
+    this.width = 1;
+    this.height = 1;
+
+    this.predX = 0;
+    this.predZ = this.followZ;
+    this.predYawTarget = Math.PI;
+    this.localReady = false;
+    this.localMoving = false;
+
+    this.sentDirX = 0;
+    this.sentDirZ = 0;
+    this.sendAcc = 0;
+    this.inputSeq = 0;
+
+    this.joy = { x: 0, y: 0, pointerId: null, cx: 0, cy: 0, radius: 32 };
+    this.keys = new Set();
+    this.pointers = new Map();
+    this.dragPointerId = null;
+    this.dragLastX = 0;
+    this.dragLastY = 0;
+    this.pinchStart = null;
+    this.pinchDist0 = CAM.distance;
+
+    this.running = false;
+    this.raf = 0;
+    this.lastTime = 0;
+    this.elapsed = 0;
+    this.fps = 0;
+    this.fpsFrames = 0;
+    this.fpsAt = 0;
+
+    this.joystickEl = document.getElementById('game-joystick');
+    this.knobEl = document.getElementById('joystick-knob');
+    this.loadingEl = document.getElementById('game-loading');
+
+    this._blurTyping = () => {
+      const el = document.activeElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) el.blur();
+    };
+
+    this._frame = (now) => this._tick(now);
+
+    // Boshqaruvlar (joystick, kamera, klaviatura, o‘lcham)
+    attachControls(this);
+    this._updateCamera(0);
+  }
+
+  _listen(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    this._listeners.push([target, type, fn, opts]);
+  }
+
+  _resize() {
+    if (!this.mount.isConnected) return;
+    const w = Math.floor(this.mount.clientWidth);
+    const h = Math.floor(this.mount.clientHeight);
+    if (w < 2 || h < 2) return;
+    if (w === this.width && h === this.height) return;
+    this.width = w;
+    this.height = h;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ---------- O‘yinchilar ro‘yxati va belgilar ----------
+
+  _createLabel(info, isLocal) {
+    const el = document.createElement('div');
+    el.className = 'plabel';
+    el.dataset.id = info.id;
+    el.innerHTML = `<div class="plabel-tags"></div>
+      <div class="plabel-pill"><img class="plabel-avatar" alt="" draggable="false"><span class="plabel-name"></span></div>
+      <span class="plabel-off" hidden>Aloqasiz</span>`;
+    if (isLocal) el.classList.add('is-self');
+    this.labelsRoot.appendChild(el);
+    return el;
+  }
+
+  _updateLabel(p) {
+    const el = p.labelEl;
+    if (!el) return;
+    const info = p.info;
+    el.classList.toggle('is-self', p.isLocal);
+    el.classList.toggle('is-bot', Boolean(info.isBot));
+    el.classList.toggle('is-offline', info.connected === false);
+
+    const avatar = el.querySelector('.plabel-avatar');
+    const src = avatarSrc(info.avatar);
+    if (avatar && avatar.dataset.src !== src) {
+      avatar.src = src;
+      avatar.dataset.src = src;
+    }
+    const nameEl = el.querySelector('.plabel-name');
+    const name = fullName(info);
+    if (nameEl && nameEl.textContent !== name) nameEl.textContent = name;
+
+    const tags = el.querySelector('.plabel-tags');
+    const tagsHtml = `${p.isLocal ? '<span class="plabel-tag tag-you">Siz</span>' : ''}${
+      info.isHost ? `<span class="plabel-tag tag-host">${icon('crown')} Egasi</span>` : ''
+    }${info.isBot ? '<span class="plabel-tag tag-bot">Bot</span>' : ''}`;
+    if (tags && tags.dataset.html !== tagsHtml) {
+      tags.innerHTML = tagsHtml;
+      tags.dataset.html = tagsHtml;
+    }
+    const off = el.querySelector('.plabel-off');
+    if (off) off.hidden = info.connected !== false;
+  }
+
+  _addPlayer(info) {
+    const isLocal = info.id === this.localPlayerId;
+    const style = pickCharacterLook(info.id, info.avatar);
+    const parts = createCharacter(this, style, { isLocal });
+    const spawn = spawnForSlot(this.spawnSlot);
+    this.spawnSlot += 1;
+
+    const p = {
+      info: { ...info },
+      isLocal,
+      parts,
+      labelEl: this._createLabel(info, isLocal),
+      srvX: spawn.x,
+      srvZ: spawn.z,
+      srvYaw: spawn.yaw,
+      srvMoving: false,
+      srvConnected: info.connected !== false,
+      rx: spawn.x,
+      rz: spawn.z,
+      ryaw: spawn.yaw,
+      targetYaw: spawn.yaw,
+      animTime: (hashString(info.id) % 100) / 30,
+      walkBlend: 0,
+      movingVis: false,
+      hasState: false,
+    };
+    parts.root.position.set(p.rx, 0, p.rz);
+    parts.root.rotation.y = p.ryaw;
+    this.scene.add(parts.root);
+    this._updateLabel(p);
+    return p;
+  }
+
+  setPlayers(list) {
+    if (!Array.isArray(list)) return;
+    const seen = new Set();
+    for (const info of list) {
+      if (!info || typeof info.id !== 'string') continue;
+      seen.add(info.id);
+      let p = this.players.get(info.id);
+      if (!p) {
+        p = this._addPlayer(info);
+        this.players.set(info.id, p);
+      } else {
+        p.info = { ...info };
+        this._updateLabel(p);
+      }
+    }
+    for (const [id, p] of [...this.players]) {
+      if (seen.has(id)) continue;
+      p.parts.root.removeFromParent();
+      p.labelEl?.remove();
+      this.players.delete(id);
+      if (this.local === p) this.local = null;
+    }
+    this.local = this.players.get(this.localPlayerId) || null;
+    if (this.local && !this.local.hasState) {
+      this.predX = this.local.rx;
+      this.predZ = this.local.rz;
+      this.predYawTarget = this.local.ryaw;
+      this.followX = this.local.rx;
+      this.followZ = this.local.rz;
+    }
+  }
+
+  applyServerState(payload) {
+    if (!payload || !Array.isArray(payload.players)) return;
+    for (const s of payload.players) {
+      if (!s || typeof s.id !== 'string') continue;
+      const p = this.players.get(s.id);
+      if (!p) continue;
+      const x = Number(s.x);
+      const z = Number(s.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      p.srvX = x;
+      p.srvZ = z;
+      const yaw = Number(s.yaw);
+      if (Number.isFinite(yaw)) p.srvYaw = yaw;
+      p.srvMoving = Boolean(s.moving);
+      if (s.connected === false) p.srvConnected = false;
+      if (!p.hasState) {
+        p.hasState = true;
+        p.rx = x;
+        p.rz = z;
+        p.ryaw = p.srvYaw;
+        p.targetYaw = p.srvYaw;
+        if (p.isLocal) {
+          this.predX = x;
+          this.predZ = z;
+          this.predYawTarget = p.srvYaw;
+          this.followX = x;
+          this.followZ = z;
+          this.localMoving = false;
+        }
+      }
+    }
+  }
+
+  // ---------- Har bir kadr ----------
+
+  _tick(now) {
+    if (!this.running) return;
+    this.raf = requestAnimationFrame(this._frame);
+    const dt = clamp((now - this.lastTime) / 1000, 0.001, 0.05);
+    this.lastTime = now;
+    this.elapsed += dt;
+
+    this._updateLocal(dt);
+    this._updateRemotePlayers(dt);
+    this._animatePlayers(dt, now);
+    this.scenery.animate(this.elapsed);
+    this._updateCamera(dt);
+    this._updateLabels();
+    this.renderer.render(this.scene, this.camera);
+
+    this.fpsFrames += 1;
+    if (now - this.fpsAt >= 500) {
+      this.fps = Math.round((this.fpsFrames * 1000) / (now - this.fpsAt));
+      this.fpsFrames = 0;
+      this.fpsAt = now;
+    }
+  }
+
+  _updateLocal(dt) {
+    const local = this.local;
+    const online = this.isOnline();
+    const blocked = document.body.classList.contains('modal-open');
+
+    let kx = 0;
+    let ky = 0;
+    if (!blocked) {
+      for (const code of this.keys) {
+        if (code === 'KeyW' || code === 'ArrowUp') ky += 1;
+        else if (code === 'KeyS' || code === 'ArrowDown') ky -= 1;
+        else if (code === 'KeyD' || code === 'ArrowRight') kx += 1;
+        else if (code === 'KeyA' || code === 'ArrowLeft') kx -= 1;
+      }
+    }
+    kx = clamp(kx, -1, 1);
+    ky = clamp(ky, -1, 1);
+
+    let ix = clamp(this.joy.x + kx, -1, 1);
+    let iy = clamp(this.joy.y + ky, -1, 1);
+    let mag = Math.hypot(ix, iy);
+    if (mag > 1) {
+      ix /= mag;
+      iy /= mag;
+      mag = 1;
+    }
+    if (mag < 0.18) {
+      ix = 0;
+      iy = 0;
+      mag = 0;
+    }
+
+    const canMove = Boolean(local && local.hasState && online && !blocked);
+    let dirX = 0;
+    let dirZ = 0;
+    if (canMove && mag > 0) {
+      // Kamera yo‘nalishiga nisbatan: yuqori = oldinga, o‘ng = o‘ngga
+      const fx = -Math.sin(this.camYaw);
+      const fz = -Math.cos(this.camYaw);
+      dirX = fx * iy + -fz * ix;
+      dirZ = fz * iy + fx * ix;
+      const len = Math.hypot(dirX, dirZ);
+      if (len > 1) {
+        dirX /= len;
+        dirZ /= len;
+      }
+    }
+
+    if (canMove) {
+      if (dirX !== 0 || dirZ !== 0) {
+        const step = WORLD_CFG.moveSpeed * dt;
+        const next = resolveWorldMove(this.predX, this.predZ, dirX * step, dirZ * step);
+        const moved = Math.hypot(next.x - this.predX, next.z - this.predZ);
+        this.predX = next.x;
+        this.predZ = next.z;
+        this.predYawTarget = Math.atan2(dirX, dirZ);
+        this.localMoving = moved > 0.0005;
+      } else {
+        this.localMoving = false;
+      }
+
+      // Serverga moslash: kichik farqga tegilmaydi, katta farqda yumshoq tuzatiladi
+      if (local.hasState) {
+        const ex = local.srvX - this.predX;
+        const ez = local.srvZ - this.predZ;
+        const err = Math.hypot(ex, ez);
+        if (err > WORLD_CFG.reconcileSnapDistance) {
+          this.predX = local.srvX;
+          this.predZ = local.srvZ;
+        } else if (err > WORLD_CFG.reconcileDeadband) {
+          const k = 1 - Math.exp(-WORLD_CFG.reconcileSharpness * dt);
+          this.predX += ex * k;
+          this.predZ += ez * k;
+        }
+      }
+    } else {
+      this.localMoving = false;
+    }
+
+    this.localReady = Boolean(local && local.hasState);
+    this.sendAcc += dt * 1000;
+
+    const moving = dirX !== 0 || dirZ !== 0;
+    const changed = Math.abs(dirX - this.sentDirX) > 0.03 || Math.abs(dirZ - this.sentDirZ) > 0.03;
+    const canSend = Boolean(local && local.hasState && online && this.onInput);
+    if (canSend) {
+      const needStop = !moving && (this.sentDirX !== 0 || this.sentDirZ !== 0);
+      if (changed || needStop || (moving && this.sendAcc >= WORLD_CFG.inputSendMs)) {
+        this.sentDirX = dirX;
+        this.sentDirZ = dirZ;
+        this.sendAcc = 0;
+        this.inputSeq += 1;
+        this.onInput({ x: round3(dirX), z: round3(dirZ), seq: this.inputSeq });
+      }
+    } else {
+      this.sentDirX = 0;
+      this.sentDirZ = 0;
+    }
+  }
+
+  _updateRemotePlayers(dt) {
+    const k = 1 - Math.exp(-WORLD_CFG.remoteLerpSharpness * dt);
+    for (const p of this.players.values()) {
+      if (p.isLocal || !p.hasState) continue;
+      const ox = p.rx;
+      const oz = p.rz;
+      p.rx += (p.srvX - p.rx) * k;
+      p.rz += (p.srvZ - p.rz) * k;
+      const speed = Math.hypot(p.rx - ox, p.rz - oz) / Math.max(dt, 0.0001);
+      p.movingVis = speed > 0.35 || (p.srvMoving && Math.hypot(p.srvX - p.rx, p.srvZ - p.rz) > 0.1);
+      p.animTime += dt * (p.movingVis ? 10.5 : 1.6);
+    }
+  }
+
+  _animatePlayers(dt, now) {
+    for (const p of this.players.values()) {
+      if (p.isLocal) {
+        const moving = Boolean(this.localMoving && this.localReady);
+        p.rx = this.predX;
+        p.rz = this.predZ;
+        p.movingVis = moving;
+        p.animTime += dt * (moving ? 10.5 : 1.6);
+      }
+
+      p.walkBlend += ((p.movingVis ? 1 : 0) - p.walkBlend) * Math.min(1, dt * 11);
+      let targetYaw = p.ryaw;
+      if (p.isLocal) {
+        if (p.movingVis) targetYaw = this.predYawTarget;
+      } else if (p.hasState) {
+        targetYaw = p.srvYaw;
+      }
+      p.ryaw += angleDelta(p.ryaw, targetYaw) * Math.min(1, dt * 12);
+
+      const parts = p.parts;
+      const swing = Math.sin(p.animTime) * 0.62 * p.walkBlend;
+      parts.legL.rotation.x = swing;
+      parts.legR.rotation.x = -swing;
+      parts.armL.rotation.x = -swing * 0.8;
+      parts.armR.rotation.x = swing * 0.8;
+      parts.body.position.y =
+        Math.abs(Math.sin(p.animTime)) * 0.055 * p.walkBlend + Math.sin(p.animTime * 0.55) * 0.012 * (1 - p.walkBlend);
+      parts.root.position.set(p.rx, 0, p.rz);
+      parts.root.rotation.y = p.ryaw;
+      if (parts.ring) {
+        const s = 1 + Math.sin(now * 0.004) * 0.07;
+        parts.ring.scale.set(s, s, 1);
+      }
+      // Yurmayotgan (aloqasi uzilgan) o‘yinchini biroz xiralashtiramiz
+      parts.root.visible = p.info.connected !== false || p.isLocal;
+    }
+  }
+
+  _updateCamera(dt) {
+    const k = dt > 0 ? 1 - Math.exp(-CAM.followSharpness * dt) : 1;
+    this.followX += (this.predX - this.followX) * k;
+    this.followZ += (this.predZ - this.followZ) * k;
+
+    const fx = -Math.sin(this.camYaw);
+    const fz = -Math.cos(this.camYaw);
+    const lookX = this.followX + fx * CAM.lookAhead;
+    const lookZ = this.followZ + fz * CAM.lookAhead;
+    const cosP = Math.cos(this.camPitch);
+    const sinP = Math.sin(this.camPitch);
+    const cx = lookX + Math.sin(this.camYaw) * cosP * this.camDist;
+    const cz = lookZ + Math.cos(this.camYaw) * cosP * this.camDist;
+    const cy = CAM.lookHeight + sinP * this.camDist;
+
+    this.camera.position.set(cx, Math.max(0.8, cy), cz);
+    this.lookVec.set(lookX, CAM.lookHeight, lookZ);
+    this.camera.lookAt(this.lookVec);
+  }
+
+  _updateLabels() {
+    const w = this.width;
+    const h = this.height;
+    if (w < 2 || h < 2) return;
+    const v = this._v;
+    const camPos = this.camera.position;
+    for (const p of this.players.values()) {
+      const el = p.labelEl;
+      if (!el) continue;
+      const dx = p.rx - camPos.x;
+      const dy = 2.16 - camPos.y;
+      const dz = p.rz - camPos.z;
+      const dist = Math.hypot(dx, dy, dz);
+      v.set(p.rx, 2.16, p.rz).project(this.camera);
+      const visible =
+        p.parts.root.visible &&
+        v.z > -1 &&
+        v.z < 1 &&
+        Math.abs(v.x) < 1.12 &&
+        Math.abs(v.y) < 1.25 &&
+        dist < WORLD_CFG.labelVisibleDistance;
+      if (!visible) {
+        if (el.style.display !== 'none') el.style.display = 'none';
+        continue;
+      }
+      const x = (v.x * 0.5 + 0.5) * w;
+      const y = (-v.y * 0.5 + 0.5) * h;
+      const scale = clamp(1.12 - dist * 0.014, 0.74, 1.06);
+      if (el.style.display === 'none') el.style.display = '';
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+      const zIndex = String(2000 - Math.round(dist * 10));
+      if (el.style.zIndex !== zIndex) el.style.zIndex = zIndex;
+      const opacity = dist > 27 ? Math.max(0.4, 1 - (dist - 27) / 9) : 1;
+      const op = opacity.toFixed(2);
+      if (el.style.opacity !== op) el.style.opacity = op;
+    }
+  }
+
+  // ---------- Ishga tushirish / to‘xtatish ----------
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this._resize();
+    this.lastTime = performance.now();
+    this.fpsAt = this.lastTime;
+    this.fpsFrames = 0;
+    this.loadingEl?.remove();
+    this.raf = requestAnimationFrame(this._frame);
+  }
+
+  destroy() {
+    this.running = false;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    try {
+      this.resizeObserver?.disconnect();
+    } catch {
+      // e’tiborsiz
+    }
+    for (const [target, type, fn, opts] of this._listeners) {
+      try {
+        target.removeEventListener(type, fn, opts);
+      } catch {
+        // e’tiborsiz
+      }
+    }
+    this._listeners = [];
+    for (const p of this.players.values()) {
+      p.labelEl?.remove();
+    }
+    this.players.clear();
+    this.local = null;
+
+    for (const m of this.matCache.values()) {
+      try {
+        m.map?.dispose?.();
+        m.dispose();
+      } catch {
+        // e’tiborsiz
+      }
+    }
+    for (const g of this.geoCache.values()) {
+      try {
+        g.dispose();
+      } catch {
+        // e’tiborsiz
+      }
+    }
+    for (const t of this.texCache.values()) {
+      try {
+        t.dispose();
+      } catch {
+        // e’tiborsiz
+      }
+    }
+    for (const t of this.extraTextures) {
+      try {
+        t.dispose();
+      } catch {
+        // e’tiborsiz
+      }
+    }
+    this.matCache.clear();
+    this.geoCache.clear();
+    this.texCache.clear();
+    this.extraTextures = [];
+    this.scene.background = null;
+
+    try {
+      this.renderer.dispose();
+      this.renderer.forceContextLoss?.();
+    } catch {
+      // e’tiborsiz
+    }
+    try {
+      this.canvas.remove();
+    } catch {
+      // e’tiborsiz
+    }
+  }
+
+  /** Test va diagnostika uchun qisqa holat. */
+  getDebugInfo() {
+    const info = this.renderer.info.render;
+    return {
+      fps: this.fps,
+      running: this.running,
+      width: this.width,
+      height: this.height,
+      drawCalls: info.calls,
+      triangles: info.triangles,
+      camYaw: round3(this.camYaw),
+      camPitch: round3(this.camPitch),
+      camDist: round3(this.camDist),
+      local: this.local
+        ? {
+            id: this.local.id,
+            x: round3(this.predX),
+            z: round3(this.predZ),
+            srvX: round3(this.local.srvX),
+            srvZ: round3(this.local.srvZ),
+            yaw: round3(this.local.ryaw),
+            ready: this.localReady,
+            moving: this.localMoving,
+            hasState: this.local.hasState,
+          }
+        : null,
+      players: [...this.players.values()].map((p) => ({
+        id: p.info.id,
+        name: fullName(p.info),
+        isBot: Boolean(p.info.isBot),
+        isLocal: p.isLocal,
+        x: round3(p.rx),
+        z: round3(p.rz),
+        srvX: round3(p.srvX),
+        srvZ: round3(p.srvZ),
+        hasState: p.hasState,
+        connected: p.info.connected !== false,
+      })),
+    };
+  }
+}

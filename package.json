@@ -1,0 +1,29 @@
+{
+  "name": "bozor-qiroli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bozor Qiroli — mobil brauzer uchun 2–4 o‘yinchi onlayn savdo simulyatori",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,vite -c green,cyan \"node --watch server/index.js\" \"vite --host\"",
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "vite --host",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test:stage1": "node scripts/test-stage1.mjs",
+    "test:stage2": "node scripts/test-stage2.mjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "vite": "^8.4.5"
+  }
+}
