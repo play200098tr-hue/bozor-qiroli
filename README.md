@@ -6,11 +6,11 @@ Mobil brauzer uchun **2–4 o‘yinchi** onlayn savdo simulyatori: do‘stlaring
 - **Server:** Node.js + Express + Socket.IO. Xona holati, 3D ko‘chadagi joylashuv, harakat, pul, ombor, taymer va natijalar faqat serverda hisoblanadi.
 - **Til:** butun interfeys, tugmalar va xatolar — o‘zbek lotin yozuvida.
 - **Ko‘rinish:** yorqin multfilm bozori uslubi — iliq palitra, yumaloq shrift, katta 3D tugmalar, ikonkalar, yumshoq animatsiyalar va WebAudio bosish tovushlari (tashqi rasm/shrift/audio fayllarsiz).
-- **Holat:** **2-bosqich tugallandi** (profil + xonalar + lobbi + 3D bozor ko‘chasi va birgalikdagi harakat). Keyingi bosqichlar pastda.
+- **Holat:** **3-bosqich tugallandi** (profil + xonalar + lobbi + 3D bozor ko‘chasi + auktsion, rastalar, narxlar, NPC xaridorlar, 7 kunlik musobaqa va g‘olib ekrani). Keyingi bosqichlar pastda.
 
 ---
 
-## 1. Hozir nima ishlaydi (1–2-bosqich)
+## 1. Hozir nima ishlaydi (1–3-bosqich)
 
 ### Profil
 - Ism (2–20 belgi) va familiya (2–24 belgi) kiritiladi; xatolar maydon ostida o‘zbekcha ko‘rsatiladi.
@@ -37,9 +37,9 @@ Mobil brauzer uchun **2–4 o‘yinchi** onlayn savdo simulyatori: do‘stlaring
 - Xona egasi o‘yinni boshlashi bilan lobbi o‘rnini **3D bozor ko‘chasi** egallaydi: markazda favvora va gulzor, atrofda do‘konlar (gumbazli peshtoqlar, chodirlar, chiroqlar), savdo rastalar, archalar, daraxtlar, skameykalar, chiroq ustunlari, kamalak bayroqchalar va ufqda shahar silueti. Hammasi primitiv geometriyadan (low-poly) yasalgan; teksturalar brauzer canvas’ida chiziladi — tashqi fayl yuklanmaydi.
 - Har bir o‘yinchi (va bot) o‘ziga xos **3D qahramon** bilan sahnada turadi: rasm/avatar ranglariga mos kiyim, yuradigan oyoq-qo‘llar, yurish animatsiyasi. Ustida o‘zbekcha **ism belgisi** («Siz», «Egasi», «Bot» teglari, o‘qilmagan belgi) turadi; belgilar kamera orqasida qolsa yashiriladi.
 - **Boshqarish:**
-  - Telefonda: chap pastdagi **virtual joystik**ni barmoq bilan suring; o‘ng pastdagi **Sakra** tugmasi qahramonni quvnoq sakratadi.
-  - Kompyuterda: **WASD** yoki **strelka** tugmalari (kameraga nisbatan yo‘nalish), xohlasangiz sichqoncha bilan joystikni torting.
-  - **Kamera:** sahnani barmoq/sichqoncha bilan suring — aylana boshlaydi; ikki barmoq bilan chimchilash yoki **g‘ildirak** — yaqinlashtiradi/uzoqlashtiradi. Kamera o‘yinchingizni yumshoq kuzatib boradi.
+  - Telefonda: chap pastdagi **virtual joystik**ni barmoq bilan suring; o‘ng pastdagi tugma odatda **Sakra**, auktsion yoki rasta yonida esa **Auktsion / Rasta** (bosib panel ochiladi/yopiladi).
+  - Kompyuterda: **WASD** yoki **strelka** tugmalari (kameraga nisbatan yo‘nalish), **Space** — sakrash, **E** — yaqin ob’ekt amali (auktsion yoki o‘z rastasi paneli), **Shift** — Shift Lock rejimi (kamera yelka ortidan, sichqoncha qahramonni va kamerani aylantiradi, ekranda nishon ko‘rinadi; **Esc** chiqadi). Klaviatura fizik `event.code` bo‘yicha o‘qiladi, shuning uchun o‘zbek/kirill klaviatura tartibida ham ishlaydi. Oyna fokusdan chiqsa yoki sahifa yashirinsa, barcha tugmalar va joystik bo‘shatiladi.
+  - **Kamera:** oddiy rejimda sahnani barmoq/sichqoncha bilan surib aylantirasiz (kompyuterda sichqoncha g‘ildiragi yoki telefonda ikki barmoq bilan chimchilash — yaqinlashtirish/uzoqlashtirish). Shift Lock rejimida sichqoncha harakati bevosita kamerani va qahramon yo‘nalishini boshqaradi. Kamera to‘siqlardan o‘tib ketmasligi uchun tekshiriladi.
 - **Telefon ekrani:** o‘yin ochilganda brauzer imkon bersa **to‘liq ekran** va **landscape** rejimga o‘tishga urinadi; birinchi tegishda qayta uriniladi. Yon ekranga o‘tib bo‘lmasa yoki telefon tik turgan bo‘lsa, «Telefonni yon tomonga buring» eslatmasi ko‘rsatiladi. Barcha teginish nishonlari kamida 48 px, sahifa aylanmaydi va masshtablanmaydi.
 - **Server vakolati:** harakat serverda 50 ms oraliqda hisoblanadi. Mijoz faqat yo‘nalish kiritmasini (`game:input`) yuboradi; server to‘siqlar (favvora, do‘konlar, rastalar, daraxtlar, ustunlar), devor chegaralari va tezlikni o‘zi tekshiradi, kirish normallashtiriladi, sekundiga 45 tadan ortiq kiritma rad etiladi, 320 ms kiritma kelmasa o‘yinchi to‘xtaydi. Server `game:state` ni barcha o‘yinchilarga tarqatadi (3 xona aniqlikda yaxlitlab).
 - **Mijozda silliqlash:** o‘z harakatingiz darhol ko‘rinadi (bashorat), so‘ng server holati bilan moslashtiriladi; boshqa o‘yinchilar va botlar holati yumshoq lerp bilan harakatlanadi.
@@ -48,6 +48,16 @@ Mobil brauzer uchun **2–4 o‘yinchi** onlayn savdo simulyatori: do‘stlaring
 - **Chiqish/yopish:** egasida «Xonani yopish» (tasdiqdan so‘ng xona o‘chadi, hamma xonalar ro‘yxatiga qaytadi), mehmonda «Chiqish» (tasdiqdan so‘ng o‘yinchi xonadan chiqadi). Xona yopilganda, sizni chiqarishganda yoki boshqa oynadan kirilganda 3D sahna tozalanadi.
 - **Aloqa:** o‘yin paytida aloqa uzilsa, yuqorida qizil ogohlantirish chiqadi; boshqa o‘yinchi uzilsa, uning qaytish taymeri ko‘rsatiladi. Ulanish qaytganda o‘yinchi 60 soniya ichida o‘z joyidan davom etadi (sahifa yangilansa ham). 3D sahna qayta yaratilmaydi.
 - **WebGL bo‘lmasa:** sahna o‘rnida o‘zbekcha xato xabari va «Qayta urinish» tugmasi ko‘rsatiladi; o‘yin ekranidan chiqish baribir mumkin.
+
+### Bozor o‘yini: auktsion, rasta va 7 kun (3-bosqich)
+
+- **Maqsad:** 7 kun davomida savdogar bo‘lib ishlaysiz. Har kuni 45 soniya (testlarda qisqartiriladi); kun tugagach auktsion narxlari va lotlari yangilanadi. 7-kun oxirida **eng ko‘p puli** bo‘lgan o‘yinchi **Bozor Qiroli** bo‘ladi (teng pulda savdo tushumi, sotilgan dona va zaxira hisobga olinadi).
+- **Auktsion:** koordinatalar `(4.8, 6.8)` atrofidagi auktsion peshtaxtasiga yaqinlashing, **E** (yoki telefonda amal tugmasi) ni bosing. Har bir tovar (Ziravorlar, Mevalar, Matolar, Nonlar) uchun kunlik 25 dona, 5 donalik lotlarda sotiladi; narx har kuni va xona kodiga qarab barqaror (deterministik) o‘zgaradi. Lotni olish pulni kamaytiradi va omborga 5 dona qo‘shadi (ombor sig‘imi 40 dona).
+- **Rasta va tokcha:** har bir o‘yinchiga alohida rasta biriktirilgan (2–4-o‘yinchi uchun 4–7-rastalar). O‘z rastangizga yaqinlashib **E** ni bosing: ombordagi tovarni tokchaga qo‘yasiz (har tovar uchun tokcha sig‘imi 12 dona) va narxni **− / +** tugmalari bilan belgilaysiz (bozor narxidan 55%–180% gacha). Arzon narx xaridorni tez tortadi, qimmat narx ko‘proq foyda beradi.
+- **NPC xaridorlar:** tokenlangan tovar bo‘lsa, xaridorlar rastaga kelib 1–3 dona sotib oladi; pul va savdo tushumi darhol o‘yinchiga qo‘shiladi, tokcha kamayadi. Xaridor tanlashi narx va qoldiq miqdorga bog‘liq. Bot savdogarlar ham auktsiondan olib, tokchaga qo‘yib, xaridorlarga sotadi.
+- **Yordamchi interfeys:** yuqorida doim **kun / pul / taymer** ko‘rinadi. «**Hozir nima qilish kerak**» banneri keyingi vazifani va kun taymerini ko‘rsatadi, 3D sahnada yorqin o‘q auktsion yoki o‘z rastangiz oldiga olib boradi. Yaqin ob’ekt yonida «**E ni bosing**» (telefonda tugma) chaqiruvi chiqadi. Birinchi kirishda **30 soniyalik qo‘llanma** ochiladi (o‘tkazib yuborish mumkin), qadamlari o‘yin holatiga qarab yangilanadi.
+- **Panel va natijalar:** auktsion/rasta paneli modal emas — yurib ketishingiz bilan yopiladi; **Esc** ham yopadi. O‘yin tugagach barcha boshqaruv yashirilib, **g‘olib va yakuniy reyting** ekrani chiqadi (savdo tushumi, sotilgan dona, zaxira va pul), u yerdan xonani yopish/chiqish mumkin.
+- **Server vakolati:** pul, ombor, tokcha, narxlar, auktsion lotlari, xaridorlar, kunlar va g‘olib faqat serverda hisoblanadi (`game:auction:buy`, `game:stall:stock`, `game:stall:price`, `game:sale`). Amallar masofa va egalik bo‘yicha tekshiriladi; server `market.js` dagi umumiy qoidalardan foydalanadi.
 
 ### Barcha sozlamalar bitta joyda
 O‘yin balansi, limitlar, kod alifbosi, taymerlar, chat chegaralari va saqlash kalitlari — [`config.js`](config.js) faylida. Server ham, mijoz ham shu faylni o‘qiydi.
@@ -87,15 +97,17 @@ npm start                # http://localhost:3001
 
 ## 4. Testlar
 
-### Avtomatik server testlari (12 ta — 1-bosqich, 7 ta — 2-bosqich)
+### Avtomatik server testlari (12 ta — 1-bosqich, 7 ta — 2-bosqich, 8 ta — 3-bosqich)
 
 ```bash
 npm run test:stage1
 npm run test:stage2
+npm run test:stage3
 ```
 
 - **1-bosqich testlari** haqiqiy Socket.IO serverini vaqtincha ishga tushiradi (qayta ulanish muddati testda qisqartiriladi) va quyidagilarni tekshiradi: maydon validatsiyasi, parolning hech qayerda oshkor bo‘lmasligi, noto‘g‘ri/to‘g‘ri parol, to‘la xona, chat va uning chegaralari, tayyorlik, faqat egasi boshlashi, boshlangan xonaga kirishni rad etish, xonani yopish, bot qo‘shish/chiqarish, 60 soniyalik joy saqlash va token bilan qaytish, muddat o‘tgach joyning bo‘shashi, xona egasining o‘tishi, xonaning o‘chishi, yollanma botlar bilan to‘ldirish va bir xil tokenni boshqa oynada ishlatish.
 - **2-bosqich testlari** serverni qisqa tick va qisqa ulanish muddati bilan ishga tushirib, 3D harakatni tekshiradi: boshlanganda hamma spawn nuqtalarida turishi va `game:state` tarqalishi (3 xona aniqlikda yaxlitlash), odam kiritmasi tezligi va to‘xtash, `inputTimeoutMs` dan keyin to‘xtash, favvora to‘sig‘i va devor bo‘ylab sirg‘alish, chegara devorlari, kiritma normallashtirilishi (100 emas, 1 tezlik), noto‘g‘ri sonlar va buzuq paketlar, sekundiga 45 kiritma chegarasi, botning 8 nuqta bo‘ylab to‘siqsiz sayri, aloqa uzilganda joy saqlanishi va token bilan qaytganda o‘sha joydan davom etish, xona yopilganda sikl to‘xtashi va resurslar bo‘shashi.
+- **3-bosqich testlari** 2 odamli xonada to‘liq o‘yin kunini tekshiradi: boshlang‘ich pul/rasta/ombor/narx va auktsion lotlari, uzoqdan va begona rastada amal qilishni rad etish, buzuq so‘rovlar xavfsizligi, auktsiondan lot olish va lotning tugashi, tokchaga qo‘yish (qism va to‘liq) hamda to‘la tokcha, narx chegaralari, NPC xaridor kelib sotib olishi va pulning qo‘shilishi, kun almashinuvi va auktsion yangilanishi, 7-kun oxirida reyting/g‘olib va amallarning bloklanishi, bot savdogarning auktsiondan olib sotishi.
 
 ### Qo‘lda sinash — 1-bosqich (2 ta qurilma yoki 2 ta brauzer oynasi)
 
@@ -187,9 +199,9 @@ Repoda `render.yaml` tayyor: u bepul (`plan: free`) Node veb-xizmatini, `npm ci 
 | --- | --- | --- |
 | 1 | Profil, xonalar, parol, taklif havolasi, lobbi, chat, tayyorlik, botlar, 60 s qayta ulanish | **Tugallandi** |
 | 2 | 3D ko‘cha (Three.js, low-poly primitivlar), o‘yinchilarning birga harakatlanishi | **Tugallandi** |
-| 3 | Auksion, do‘kon, savdo, pul va ombor logikasi (serverda) | Keyingi |
-| 4 | Kechki harakatlar, tun hisoboti, kunlar almashinuvi | Rejalashtirilgan |
-| 5 | Voqealar, binolar, kreditlar, ovoz, sayqallash, yakuniy deploy | Rejalashtirilgan |
+| 3 | Auktsion, rastalar, tokcha, narxlar, NPC xaridorlar, pul, 7 kun, g‘olib ekrani, qo‘llanma va yo‘naltirish | **Tugallandi** |
+| 4 | Qo‘shimcha voqealar, tun hisoboti, kreditlar, binolar | Rejalashtirilgan |
+| 5 | Ovoz, sayqallash, qo‘shimcha rejimlar, yakuniy deploy | Rejalashtirilgan |
 
 Har bir bosqichdan so‘ng ish to‘xtatiladi: siz sinab ko‘rasiz, keyin keyingi bosqichga o‘tamiz.
 
@@ -198,8 +210,9 @@ Har bir bosqichdan so‘ng ish to‘xtatiladi: siz sinab ko‘rasiz, keyin keyin
 ## 7. Loyiha tuzilishi
 
 ```
-config.js               Barcha sozlamalar va o‘yin balansi (profil, xona, tarmoq, world)
+config.js               Barcha sozlamalar va o‘yin balansi (profil, xona, tarmoq, world, market)
 world.js                Bozor ko‘chasi sxemasi, to‘siqlar, spawn nuqtalari, harakat yechimi (server + mijoz)
+market.js               Bozor qoidalari: tovarlar, kunlik auktsion narxlari, rasta nuqtalari, narx chegaralari (server + mijoz)
 index.html              Sahifa qobig'i (viewport, SEO meta/OG/JSON-LD, banner, modal/toast ildizlari)
 render.yaml             Render Blueprint: bepul Node veb-xizmat, build/start/health-check sozlamalari
 .node-version           Node.js versiyasi (22.12.0)

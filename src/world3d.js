@@ -7,9 +7,10 @@ import { CONFIG } from '../config.js';
 import { avatarSrc } from './avatars.js';
 import { fullName } from './dom.js';
 import { icon } from './icons.js';
-import { resolveWorldMove, spawnForSlot } from '../world.js';
+import { isWorldPointFree, resolveWorldMove, spawnForSlot } from '../world.js';
 import { CAM, clamp, hashString } from './world/shared.js';
 import { buildScenery } from './world/scenery.js';
+import { buildMarketProps } from './world/marketProps.js';
 import { pickCharacterLook, createCharacter } from './world/character.js';
 import { attachControls } from './world/controls.js';
 
@@ -34,12 +35,14 @@ function angleDelta(from, to) {
 }
 
 export class BazaarWorld {
-  constructor({ mount, labelsRoot, localPlayerId, onInput, isOnline }) {
+  constructor({ mount, labelsRoot, localPlayerId, onInput, onJump, onAction, isOnline }) {
     if (!mount || !labelsRoot) throw new Error('3D sahna uchun joy topilmadi.');
     this.mount = mount;
     this.labelsRoot = labelsRoot;
     this.localPlayerId = localPlayerId;
     this.onInput = typeof onInput === 'function' ? onInput : null;
+    this.onJump = typeof onJump === 'function' ? onJump : null;
+    this.onAction = typeof onAction === 'function' ? onAction : null;
     this.isOnline = typeof isOnline === 'function' ? isOnline : () => true;
 
     this.geoCache = new Map();
@@ -200,15 +203,22 @@ export class BazaarWorld {
 
     // ---------- Sahna ----------
     this.scenery = buildScenery(this);
+    this.marketProps = buildMarketProps(this);
 
     // ---------- Holat ----------
     this.players = new Map();
     this.local = null;
     this.spawnSlot = 0;
+    this.customers = new Map();
 
     this.camYaw = 0;
     this.camPitch = CAM.pitch;
     this.camDist = CAM.distance;
+    this.camRayT = 1;
+    this.shiftLock = false;
+    this.pointerLocked = false;
+    this.savedCam = null;
+    this.guideTarget = null;
     this.followX = 0;
     this.followZ = CONFIG.world.spawnPoints[0]?.z ?? 9.4;
     this.lookVec = new THREE.Vector3();
@@ -249,6 +259,8 @@ export class BazaarWorld {
     this.joystickEl = document.getElementById('game-joystick');
     this.knobEl = document.getElementById('joystick-knob');
     this.loadingEl = document.getElementById('game-loading');
+    this.crosshairEl = document.getElementById('game-crosshair');
+    this.shiftLockBtn = document.getElementById('game-shiftlock-btn');
 
     this._blurTyping = () => {
       const el = document.activeElement;
@@ -257,9 +269,62 @@ export class BazaarWorld {
 
     this._frame = (now) => this._tick(now);
 
-    // Boshqaruvlar (joystick, kamera, klaviatura, o‘lcham)
+    this._buildGuideMarker();
+
+    // Boshqaruvlar (joystick, kamera, klaviatura, Shift Lock, o‘lcham)
     attachControls(this);
     this._updateCamera(0);
+  }
+
+  _buildGuideMarker() {
+    const g = new THREE.Group();
+    const ringMat = this.mat(
+      'guideRingMat',
+      () =>
+        new THREE.MeshBasicMaterial({
+          color: 0xffd23f,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+    );
+    const ring = new THREE.Mesh(this.geo('guideRing', () => new THREE.RingGeometry(1.0, 1.38, 28)), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.07;
+    g.add(ring);
+    const inner = new THREE.Mesh(
+      this.geo('guideRingInner', () => new THREE.RingGeometry(0.35, 0.58, 20)),
+      ringMat
+    );
+    inner.rotation.x = -Math.PI / 2;
+    inner.position.y = 0.08;
+    g.add(inner);
+    const arrowMat = this.mat('guideArrowMat', () => new THREE.MeshBasicMaterial({ color: 0xffc531 }));
+    const arrow = new THREE.Mesh(this.geo('guideArrow', () => new THREE.ConeGeometry(0.44, 0.98, 4)), arrowMat);
+    arrow.rotation.x = Math.PI;
+    arrow.position.y = 3.0;
+    g.add(arrow);
+    g.visible = false;
+    this.scene.add(g);
+    this.guideGroup = g;
+    this.guideRing = ring;
+    this.guideArrow = arrow;
+  }
+
+  setGuidance(target) {
+    if (!this.guideGroup) return;
+    if (!target || !Number.isFinite(Number(target.x)) || !Number.isFinite(Number(target.z))) {
+      this.guideTarget = null;
+      this.guideGroup.visible = false;
+      return;
+    }
+    const x = Number(target.x);
+    const z = Number(target.z);
+    const changed = !this.guideTarget || Math.abs(this.guideTarget.x - x) > 0.02 || Math.abs(this.guideTarget.z - z) > 0.02;
+    this.guideTarget = { x, z };
+    if (changed) this.guideGroup.position.set(x, 0, z);
+    this.guideGroup.visible = true;
   }
 
   _listen(target, type, fn, opts) {
@@ -420,6 +485,83 @@ export class BazaarWorld {
         }
       }
     }
+    if (Array.isArray(payload.customers)) this.syncCustomers(payload.customers);
+  }
+
+  // ---------- NPC xaridorlar (3-bosqich) ----------
+
+  syncCustomers(list) {
+    const seen = new Set();
+    for (const c of list) {
+      if (!c || typeof c.id !== 'string') continue;
+      seen.add(c.id);
+      let v = this.customers.get(c.id);
+      const cx = Number.isFinite(Number(c.x)) ? Number(c.x) : 0;
+      const cz = Number.isFinite(Number(c.z)) ? Number(c.z) : 0;
+      const cyaw = Number.isFinite(Number(c.yaw)) ? Number(c.yaw) : 0;
+      if (!v) {
+        const style = pickCharacterLook(`customer:${c.id}`, null);
+        const parts = createCharacter(this, style, { isLocal: false });
+        const label = document.createElement('div');
+        label.className = 'clabel';
+        label.textContent = 'Xaridor';
+        this.labelsRoot.appendChild(label);
+        parts.root.position.set(cx, 0, cz);
+        parts.root.rotation.y = cyaw;
+        this.scene.add(parts.root);
+        v = {
+          parts,
+          label,
+          x: cx,
+          z: cz,
+          yaw: cyaw,
+          tx: cx,
+          tz: cz,
+          tyaw: cyaw,
+          active: c.state !== 'buying',
+          movingVis: false,
+          animTime: (hashString(c.id) % 100) / 30,
+        };
+        this.customers.set(c.id, v);
+      }
+      v.tx = cx;
+      v.tz = cz;
+      v.tyaw = cyaw;
+      v.active = c.state !== 'buying';
+    }
+    for (const [id, v] of [...this.customers]) {
+      if (seen.has(id)) continue;
+      v.parts.root.removeFromParent();
+      v.label?.remove();
+      this.customers.delete(id);
+    }
+  }
+
+  _updateCustomers(dt) {
+    const k = 1 - Math.exp(-12 * dt);
+    for (const v of this.customers.values()) {
+      const ox = v.x;
+      const oz = v.z;
+      v.x += (v.tx - v.x) * k;
+      v.z += (v.tz - v.z) * k;
+      const speed = Math.hypot(v.x - ox, v.z - oz) / Math.max(dt, 0.0001);
+      const remaining = Math.hypot(v.tx - v.x, v.tz - v.z);
+      v.movingVis = v.active && (speed > 0.18 || remaining > 0.12);
+      let d = v.tyaw - v.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      v.yaw += d * Math.min(1, dt * 11);
+      v.animTime += dt * (v.movingVis ? 9.5 : 1.5);
+      const parts = v.parts;
+      const swing = Math.sin(v.animTime) * 0.62 * (v.movingVis ? 1 : 0);
+      parts.legL.rotation.x = swing;
+      parts.legR.rotation.x = -swing;
+      parts.armL.rotation.x = -swing * 0.85;
+      parts.armR.rotation.x = swing * 0.85;
+      parts.body.position.y = Math.abs(Math.sin(v.animTime)) * 0.05 * (v.movingVis ? 1 : 0);
+      parts.body.rotation.z = Math.sin(v.animTime) * 0.03 * (v.movingVis ? 1 : 0);
+      parts.root.position.set(v.x, 0, v.z);
+      parts.root.rotation.y = v.yaw;
+    }
   }
 
   // ---------- Har bir kadr ----------
@@ -433,8 +575,17 @@ export class BazaarWorld {
 
     this._updateLocal(dt);
     this._updateRemotePlayers(dt);
+    this._updateCustomers(dt);
     this._animatePlayers(dt, now);
     this.scenery.animate(this.elapsed);
+    if (this.guideGroup && this.guideGroup.visible) {
+      const pulse = 1 + Math.sin(this.elapsed * 4.2) * 0.1;
+      if (this.guideRing) this.guideRing.scale.set(pulse, pulse, 1);
+      if (this.guideArrow) {
+        this.guideArrow.position.y = 2.85 + Math.sin(this.elapsed * 3.1) * 0.22;
+        this.guideArrow.rotation.y = this.elapsed * 1.7;
+      }
+    }
     this._updateCamera(dt);
     this._updateLabels();
     this.renderer.render(this.scene, this.camera);
@@ -450,7 +601,8 @@ export class BazaarWorld {
   _updateLocal(dt) {
     const local = this.local;
     const online = this.isOnline();
-    const blocked = document.body.classList.contains('modal-open');
+    const blocked =
+      document.body.classList.contains('modal-open') || document.body.classList.contains('game-finished');
 
     let kx = 0;
     let ky = 0;
@@ -496,7 +648,8 @@ export class BazaarWorld {
     }
 
     if (canMove) {
-      if (dirX !== 0 || dirZ !== 0) {
+      const moving = dirX !== 0 || dirZ !== 0;
+      if (moving) {
         const step = WORLD_CFG.moveSpeed * dt;
         const next = resolveWorldMove(this.predX, this.predZ, dirX * step, dirZ * step);
         const moved = Math.hypot(next.x - this.predX, next.z - this.predZ);
@@ -508,7 +661,14 @@ export class BazaarWorld {
         this.localMoving = false;
       }
 
-      // Serverga moslash: kichik farqga tegilmaydi, katta farqda yumshoq tuzatiladi
+      // Shift Lock: qahramon kamera qaratgan tomonga burilib turadi (strafe ham shu holatda).
+      if (this.shiftLock) {
+        const fx = -Math.sin(this.camYaw);
+        const fz = -Math.cos(this.camYaw);
+        this.predYawTarget = Math.atan2(fx, fz);
+      }
+
+      // Serverga moslash: harakat paytida faqat katta farqda, to‘xtaganda yumshoq tuzatish.
       if (local.hasState) {
         const ex = local.srvX - this.predX;
         const ez = local.srvZ - this.predZ;
@@ -516,7 +676,7 @@ export class BazaarWorld {
         if (err > WORLD_CFG.reconcileSnapDistance) {
           this.predX = local.srvX;
           this.predZ = local.srvZ;
-        } else if (err > WORLD_CFG.reconcileDeadband) {
+        } else if (err > WORLD_CFG.reconcileDeadband && !moving) {
           const k = 1 - Math.exp(-WORLD_CFG.reconcileSharpness * dt);
           this.predX += ex * k;
           this.predZ += ez * k;
@@ -551,6 +711,13 @@ export class BazaarWorld {
     const k = 1 - Math.exp(-WORLD_CFG.remoteLerpSharpness * dt);
     for (const p of this.players.values()) {
       if (p.isLocal || !p.hasState) continue;
+      const gap = Math.hypot(p.srvX - p.rx, p.srvZ - p.rz);
+      if (gap > 4) {
+        p.rx = p.srvX;
+        p.rz = p.srvZ;
+        p.movingVis = false;
+        continue;
+      }
       const ox = p.rx;
       const oz = p.rz;
       p.rx += (p.srvX - p.rx) * k;
@@ -575,7 +742,7 @@ export class BazaarWorld {
       p.walkBlend += ((p.movingVis ? 1 : 0) - p.walkBlend) * Math.min(1, dt * 11);
       let targetYaw = p.ryaw;
       if (p.isLocal) {
-        if (p.movingVis) targetYaw = this.predYawTarget;
+        if (p.movingVis || this.shiftLock) targetYaw = this.predYawTarget;
       } else if (p.hasState) {
         targetYaw = p.srvYaw;
       }
@@ -615,9 +782,14 @@ export class BazaarWorld {
     }
   }
 
-  /** Mahalliy qahramonning quvnoq sakrashi (action tugmasi). */
-  triggerAction() {
+  /** Mahalliy qahramonning quvnoq sakrashi (Space yoki amal tugmasi). */
+  triggerJump() {
     this.actionTime = this.actionDuration;
+  }
+
+  /** E / amal tugmasi: yaqin joyda panel bo‘lmasa qahramon sakraydi. */
+  triggerAction() {
+    this.triggerJump();
   }
 
   _updateCamera(dt) {
@@ -625,18 +797,60 @@ export class BazaarWorld {
     this.followX += (this.predX - this.followX) * k;
     this.followZ += (this.predZ - this.followZ) * k;
 
+    const shift = Boolean(this.shiftLock);
     const fx = -Math.sin(this.camYaw);
     const fz = -Math.cos(this.camYaw);
-    const lookX = this.followX + fx * CAM.lookAhead;
-    const lookZ = this.followZ + fz * CAM.lookAhead;
+    const rx = -fz;
+    const rz = fx;
+    const lookAhead = shift ? CAM.shiftLookAhead ?? 0.5 : CAM.lookAhead;
+    const lookHeight = shift ? CAM.shiftLookHeight ?? 1.62 : CAM.lookHeight;
+    const shoulder = shift ? CAM.shiftShoulder ?? 0.72 : 0;
+    const dist = clamp(
+      this.camDist,
+      shift ? CAM.shiftMinDistance ?? 3.6 : CAM.minDistance,
+      shift ? CAM.shiftMaxDistance ?? 7.2 : CAM.maxDistance
+    );
+
+    const lookX = this.followX + fx * lookAhead + rx * shoulder;
+    const lookZ = this.followZ + fz * lookAhead + rz * shoulder;
     const cosP = Math.cos(this.camPitch);
     const sinP = Math.sin(this.camPitch);
-    const cx = lookX + Math.sin(this.camYaw) * cosP * this.camDist;
-    const cz = lookZ + Math.cos(this.camYaw) * cosP * this.camDist;
-    const cy = CAM.lookHeight + sinP * this.camDist;
+    const wantX = lookX + Math.sin(this.camYaw) * cosP * dist;
+    const wantZ = lookZ + Math.cos(this.camYaw) * cosP * dist;
+    const wantY = lookHeight + sinP * dist;
 
-    this.camera.position.set(cx, Math.max(0.8, cy), cz);
-    this.lookVec.set(lookX, CAM.lookHeight, lookZ);
+    // Kamera to‘siqlarga kirib ketmasligi uchun o‘yinchidan kameragacha bo‘lgan
+    // chiziqni tekshiramiz va kerak bo‘lsa kamerani yaqinroq tortamiz.
+    const ox = this.followX;
+    const oz = this.followZ;
+    const camRadius = CAM.cameraRadius ?? 0.3;
+    const minHeight = CAM.cameraMinHeight ?? 0.62;
+    let maxT = 1;
+    const samples = 12;
+    for (let i = 1; i <= samples; i += 1) {
+      const t = i / samples;
+      const sx = ox + (wantX - ox) * t;
+      const sz = oz + (wantZ - oz) * t;
+      const sy = lookHeight + (wantY - lookHeight) * t;
+      if (sy < minHeight || (t > 0.18 && !isWorldPointFree(sx, sz, camRadius))) {
+        maxT = Math.max(0.1, (i - 1) / samples);
+        break;
+      }
+    }
+    if (dt <= 0) {
+      this.camRayT = maxT;
+    } else if (maxT < this.camRayT) {
+      this.camRayT = maxT;
+    } else {
+      this.camRayT += (maxT - this.camRayT) * (1 - Math.exp(-4.5 * dt));
+    }
+    const t = Math.max(0.1, Math.min(1, this.camRayT));
+    const cx = ox + (wantX - ox) * t;
+    const cz = oz + (wantZ - oz) * t;
+    const cy = lookHeight + (wantY - lookHeight) * t;
+
+    this.camera.position.set(cx, Math.max(minHeight, cy), cz);
+    this.lookVec.set(lookX, lookHeight, lookZ);
     this.camera.lookAt(this.lookVec);
   }
 
@@ -676,6 +890,29 @@ export class BazaarWorld {
       const op = opacity.toFixed(2);
       if (el.style.opacity !== op) el.style.opacity = op;
     }
+
+    // NPC xaridorlar belgisi
+    for (const v of this.customers.values()) {
+      const el = v.label;
+      if (!el) continue;
+      const dx = v.x - camPos.x;
+      const dy = 2.08 - camPos.y;
+      const dz = v.z - camPos.z;
+      const dist = Math.hypot(dx, dy, dz);
+      v._v = v._v || new THREE.Vector3();
+      v._v.set(v.x, 2.08, v.z).project(this.camera);
+      const visible = v._v.z > -1 && v._v.z < 1 && Math.abs(v._v.x) < 1.1 && Math.abs(v._v.y) < 1.2 && dist < 28;
+      if (!visible) {
+        if (el.style.display !== 'none') el.style.display = 'none';
+        continue;
+      }
+      const x = (v._v.x * 0.5 + 0.5) * w;
+      const y = (-v._v.y * 0.5 + 0.5) * h;
+      if (el.style.display === 'none') el.style.display = '';
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      const zIndex = String(1990 - Math.round(dist * 10));
+      if (el.style.zIndex !== zIndex) el.style.zIndex = zIndex;
+    }
   }
 
   // ---------- Ishga tushirish / to‘xtatish ----------
@@ -693,6 +930,12 @@ export class BazaarWorld {
 
   destroy() {
     this.running = false;
+    try {
+      this.exitShiftLock?.();
+    } catch {
+      // e’tiborsiz
+    }
+    document.body.classList.remove('shift-lock-on');
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     try {
@@ -713,6 +956,16 @@ export class BazaarWorld {
     }
     this.players.clear();
     this.local = null;
+    for (const v of this.customers.values()) {
+      v.parts.root.removeFromParent();
+      v.label?.remove();
+    }
+    this.customers.clear();
+    this.guideGroup?.removeFromParent();
+    this.guideGroup = null;
+    this.guideRing = null;
+    this.guideArrow = null;
+    this.guideTarget = null;
 
     for (const m of this.matCache.values()) {
       try {
@@ -775,6 +1028,9 @@ export class BazaarWorld {
       camYaw: round3(this.camYaw),
       camPitch: round3(this.camPitch),
       camDist: round3(this.camDist),
+      shiftLock: Boolean(this.shiftLock),
+      pointerLocked: Boolean(this.pointerLocked),
+      customers: this.customers.size,
       local: this.local
         ? {
             id: this.local.id,

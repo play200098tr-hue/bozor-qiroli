@@ -29,6 +29,10 @@ const PATHS = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.2"/>',
   jump: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/><path d="M5 21h14"/>',
   sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.5 4.5l1.6 1.6M17.9 17.9l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.5 19.5l1.6-1.6M17.9 6.1l1.6-1.6"/>',
+  coins: '<circle cx="9" cy="9" r="6"/><path d="M15.5 6.8a6 6 0 1 1-8.7 8.7"/><path d="M9 6.2v5.6M6.8 8h3.6"/>',
+  tag: '<path d="M20.6 13.4 12.4 21.6a2 2 0 0 1-2.8 0L3 15V8a2 2 0 0 1 2-2h7l8.6 8.6a2 2 0 0 1 0 2.8Z"/><circle cx="8" cy="8.6" r="1.4"/>',
+  box: '<path d="m3 7.5 9-4.5 9 4.5-9 4.5Z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/>',
+  medal: '<circle cx="12" cy="15" r="5"/><path d="m8.5 10.5-2-7h11l-2 7"/><path d="M12 13v4"/>',
 };
 
 export function icon(name, className = '') {

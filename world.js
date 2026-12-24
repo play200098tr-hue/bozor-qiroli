@@ -65,6 +65,8 @@ export const GATES = [
 const rectCol = (x, z, hw, hd) => ({ type: 'rect', x, z, hw, hd });
 const circleCol = (x, z, r) => ({ type: 'circle', x, z, r });
 
+const AUCTION_CFG = CONFIG.market.auctionPoint;
+
 // O‘yinchi markazi urib bo‘lmaydigan to‘siqlar
 export const WORLD_COLLIDERS = [
   ...SHOPS.map((s) => rectCol(s.x, s.z, 3.3, 2.7)),
@@ -72,6 +74,7 @@ export const WORLD_COLLIDERS = [
   ...TREES.map((t) => circleCol(t.x, t.z, 0.48)),
   ...LAMPS.map((l) => circleCol(l.x, l.z, 0.3)),
   circleCol(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.radius),
+  rectCol(AUCTION_CFG.x, AUCTION_CFG.z, AUCTION_CFG.hw, AUCTION_CFG.hd),
 ];
 
 export function stallRotation(stall) {
@@ -114,23 +117,123 @@ export function isWorldPointFree(x, z, radius = CONFIG.world.playerRadius) {
   return !blocked(x, z, radius);
 }
 
+function pushOutOfRect(x, z, c, radius) {
+  const minX = c.x - c.hw;
+  const maxX = c.x + c.hw;
+  const minZ = c.z - c.hd;
+  const maxZ = c.z + c.hd;
+  const cx = Math.max(minX, Math.min(x, maxX));
+  const cz = Math.max(minZ, Math.min(z, maxZ));
+  const dx = x - cx;
+  const dz = z - cz;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= radius * radius) return { x, z };
+  if (d2 > 1e-12) {
+    const d = Math.sqrt(d2);
+    const push = radius - d;
+    return { x: x + (dx / d) * push, z: z + (dz / d) * push };
+  }
+  // Markaz to‘g‘ri to‘rtburchak ichida qoldi — eng yaqin tomonga chiqaramiz.
+  const left = x - minX;
+  const right = maxX - x;
+  const top = z - minZ;
+  const bottom = maxZ - z;
+  const minSide = Math.min(left, right, top, bottom);
+  if (minSide === left) return { x: minX - radius, z };
+  if (minSide === right) return { x: maxX + radius, z };
+  if (minSide === top) return { x, z: minZ - radius };
+  return { x, z: maxZ + radius };
+}
+
+/** To‘siq ichida qolib ketgan nuqtani eng yaqin bo‘sh joyga chiqaradi. */
+export function pushOutOfColliders(x, z, radius = CONFIG.world.playerRadius) {
+  const b = CONFIG.world.bounds;
+  let px = x;
+  let pz = z;
+  for (let pass = 0; pass < 4; pass += 1) {
+    let changed = false;
+    const cx = Math.max(b.minX + radius, Math.min(px, b.maxX - radius));
+    const cz = Math.max(b.minZ + radius, Math.min(pz, b.maxZ - radius));
+    if (cx !== px || cz !== pz) {
+      px = cx;
+      pz = cz;
+      changed = true;
+    }
+    for (const c of WORLD_COLLIDERS) {
+      if (c.type === 'rect') {
+        const next = pushOutOfRect(px, pz, c, radius);
+        if (next.x !== px || next.z !== pz) {
+          px = next.x;
+          pz = next.z;
+          changed = true;
+        }
+      } else {
+        const dx = px - c.x;
+        const dz = pz - c.z;
+        const rr = radius + c.r;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) {
+          const d = Math.sqrt(d2);
+          if (d > 1e-9) {
+            px = c.x + (dx / d) * rr;
+            pz = c.z + (dz / d) * rr;
+          } else {
+            px = c.x + rr;
+          }
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  return { x: px, z: pz };
+}
+
 /**
  * Harakatni server va mijoz uchun bir xil qoidalar bilan hisoblaydi:
- * o‘qlar bo‘yicha siljish, devor/to‘siq bo‘ylab sirg‘anish.
+ * kichik qadamlarga bo‘lish, o‘qlar bo‘yicha sirg‘anish va qisilib qolsa
+ * to‘siqdan chiqarish. Mavjud testlar kutgan chegaralarni saqlaydi.
  */
 export function resolveWorldMove(x, z, dx, dz, radius = CONFIG.world.playerRadius) {
-  let nx = x;
-  let nz = z;
+  let cx = x;
+  let cz = z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 1e-9) {
+    const safe = pushOutOfColliders(cx, cz, radius);
+    return safe;
+  }
 
-  if (dx !== 0) {
-    const candidate = nx + dx;
-    if (!blocked(candidate, nz, radius)) nx = candidate;
+  const maxStep = Math.max(0.08, radius * 0.36);
+  const steps = Math.max(1, Math.ceil(dist / maxStep));
+  const sx = dx / steps;
+  const sz = dz / steps;
+
+  for (let i = 0; i < steps; i += 1) {
+    if (!blocked(cx + sx, cz + sz, radius)) {
+      cx += sx;
+      cz += sz;
+      continue;
+    }
+    let moved = false;
+    if (sx !== 0 && !blocked(cx + sx, cz, radius)) {
+      cx += sx;
+      moved = true;
+    }
+    if (sz !== 0 && !blocked(cx, cz + sz, radius)) {
+      cz += sz;
+      moved = true;
+    }
+    if (!moved) {
+      const safe = pushOutOfColliders(cx, cz, radius);
+      if (safe.x !== cx || safe.z !== cz) {
+        cx = safe.x;
+        cz = safe.z;
+      } else {
+        break;
+      }
+    }
   }
-  if (dz !== 0) {
-    const candidate = nz + dz;
-    if (!blocked(nx, candidate, radius)) nz = candidate;
-  }
-  return { x: nx, z: nz };
+  return pushOutOfColliders(cx, cz, radius);
 }
 
 export function distance2D(ax, az, bx, bz) {

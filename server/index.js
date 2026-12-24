@@ -46,7 +46,11 @@ export function createBozorServer(options = {}) {
   const envGrace = Number(process.env.RECONNECT_GRACE_MS);
   const graceMs =
     options.graceMs ?? (Number.isFinite(envGrace) && envGrace > 0 ? envGrace : CONFIG.room.reconnectGraceMs);
-  const manager = new RoomManager(io, { graceMs, tickMs: options.tickMs });
+  const manager = new RoomManager(io, {
+    graceMs,
+    tickMs: options.tickMs,
+    dayDurationMs: options.dayDurationMs,
+  });
   const distDir = options.distDir ?? DIST_DIR;
 
   // ---------- HTTP ----------
@@ -172,6 +176,19 @@ export function createBozorServer(options = {}) {
     // 2-bosqich: harakat kirishi (ack talab qilmaydi, noto‘g‘ri ma’lumot e’tiborsiz qoldiriladi)
     socket.on('game:input', (raw) => {
       manager.handleInput(socket, payloadOf(raw));
+    });
+
+    // 3-bosqich: auktsion, tokcha va narx amallari
+    socket.on('game:auction:buy', (raw, ack) => {
+      send(socket, 'game:auction:buy', ack, () => manager.buyAuctionLot(socket, payloadOf(raw)));
+    });
+
+    socket.on('game:stall:stock', (raw, ack) => {
+      send(socket, 'game:stall:stock', ack, () => manager.stockShelf(socket, payloadOf(raw)));
+    });
+
+    socket.on('game:stall:price', (raw, ack) => {
+      send(socket, 'game:stall:price', ack, () => manager.setShelfPrice(socket, payloadOf(raw)));
     });
 
     socket.on('disconnect', () => {

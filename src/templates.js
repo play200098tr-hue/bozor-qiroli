@@ -380,26 +380,69 @@ export function gameScreen(room, playerId) {
       </div>
       <div class="game-labels" id="game-labels" aria-hidden="true"></div>
       <div class="game-vignette" aria-hidden="true"></div>
+      <div class="game-crosshair" id="game-crosshair" hidden aria-hidden="true"></div>
 
       <header class="game-top">
         <div class="game-title-chip" title="${esc(room.name)}"><i class="game-dot" aria-hidden="true"></i><b>${esc(room.name)}</b></div>
         <button type="button" class="code-chip game-code" id="copy-code-btn" title="Xona kodini nusxalash" aria-label="Xona kodini nusxalash: ${esc(room.code)}">Kod: <b>${esc(room.code)}</b> ${icon('copy')}</button>
         <span class="game-chip game-players" id="game-players-chip"></span>
         <span class="game-top-spacer"></span>
+        <button type="button" class="game-btn game-shiftlock" id="game-shiftlock-btn" aria-pressed="false" title="Shift Lock (Shift)">${icon('lock')} <span class="shift-label">Shift Lock</span></button>
         <button type="button" class="game-btn game-btn-chat" id="game-chat-btn" aria-controls="game-chat-panel" aria-expanded="false" title="Chatni ochish">${icon('chat')} <span>Chat</span><i class="unread-badge" id="game-chat-unread" hidden>0</i></button>
         <button type="button" class="game-btn game-btn-exit" id="leave-room-btn" title="${esc(exitLabel)}" aria-label="${esc(exitLabel)}">${icon('logout')} <span>${esc(exitLabel)}</span></button>
       </header>
 
+      <div class="game-status" id="game-status" aria-live="polite">
+        <span class="status-chip status-day" title="Musobaqa kuni">${icon('sun')} <b id="hud-day">1/${CONFIG.market.days}-kun</b></span>
+        <span class="status-chip status-money" title="Sizning pulingiz">${icon('coins')} <b id="hud-money">${CONFIG.market.startingMoney.toLocaleString('ru-RU').replace(/\u00a0/g, ' ')} so‘m</b></span>
+        <span class="status-chip status-timer" title="Kun tugashiga qolgan vaqt">${icon('clock')} <b id="hud-timer">00:45</b></span>
+      </div>
+
+      <section class="game-guide" id="game-guide" aria-label="Hozir nima qilish kerak">
+        <div class="guide-text">
+          <span class="guide-kicker">${icon('sparkles')} Hozir nima qilish kerak</span>
+          <strong class="guide-task" id="guide-task">Auktsionga boring va tovar oling</strong>
+        </div>
+        <div class="guide-side">
+          <span class="guide-timer" id="guide-timer">${icon('clock')} <b>00:45</b></span>
+          <button type="button" class="guide-open-btn" id="guide-open-btn" hidden>Ochish</button>
+        </div>
+      </section>
+
+      <button type="button" class="game-prompt" id="game-prompt" hidden aria-live="polite">
+        <span class="prompt-key" id="game-prompt-key">E</span>
+        <span class="prompt-text" id="game-prompt-text">ni bosing — Auktsion</span>
+      </button>
+
       <div class="game-welcome" id="game-welcome" aria-hidden="true">${icon('crown')} <span>Bozor darvozalari ochildi!</span></div>
       <div class="game-offline-warn" id="game-offline-warn" role="status" hidden></div>
-      <div class="game-hint" id="game-hint">${icon('info')} <span class="hint-touch">Joystik — yurish · ekranni suring — kamera</span><span class="hint-desktop">WASD — yurish · sichqoncha — kamera</span></div>
+      <div class="game-hint" id="game-hint">${icon('info')} <span class="hint-touch">Joystik — yurish · ekranni suring — kamera</span><span class="hint-desktop">WASD — yurish · sichqoncha — kamera · Shift — Shift Lock · E — amal</span></div>
+
+      <section class="game-tutorial" id="game-tutorial" role="dialog" aria-modal="false" aria-labelledby="tutorial-title" hidden>
+        <div class="tutorial-card">
+          <div class="tutorial-top">
+            <span class="tutorial-kicker">${icon('sparkles')} 30 soniyalik qo‘llanma</span>
+            <span class="tutorial-count" id="tutorial-count">30s</span>
+            <button type="button" class="tutorial-skip" id="tutorial-skip">O‘tkazib yuborish</button>
+          </div>
+          <h2 id="tutorial-title">Bozor Qiroli bo‘lishni o‘rganing!</h2>
+          <ol class="tutorial-steps" id="tutorial-steps">
+            <li data-tutorial-step class="is-active"><b>1. Auktsiondan tovar oling</b><span>Yorqin o‘q sizni auktsionga olib boradi. Yaqinlashib, E ni bosing (telefonda amal tugmasini) va 5 donalik tovar lotini oling.</span></li>
+            <li data-tutorial-step><b>2. Tokchaga joylang</b><span>O‘z rastangizga boring va ombordagi tovarni tokchaga qo‘ying. Tokcha to‘lmasa, xaridorlar sizni topa olmaydi.</span></li>
+            <li data-tutorial-step><b>3. Narxni belgilang</b><span>Rastada narxni oshiring yoki tushiring. Arzon narx tez sotiladi, qimmat narx ko‘proq foyda beradi.</span></li>
+            <li data-tutorial-step><b>4. 7 kun — eng boy g‘olib</b><span>Har kuni yangi auktsion ochiladi. 7-kun oxirida eng ko‘p pul yig‘gan savdogar Bozor Qiroli bo‘ladi!</span></li>
+          </ol>
+          <div class="tutorial-bar" aria-hidden="true"><i id="tutorial-progress"></i></div>
+          <p class="tutorial-controls"><span class="hint-desktop">WASD yoki strelkalar — yurish · sichqoncha — kamera · Shift — Shift Lock · E — amal · Space — sakrash</span><span class="hint-touch">Joystik — yurish · ekranni suring — kamera · tugma — amal</span></p>
+        </div>
+      </section>
 
       <div class="game-keys" aria-hidden="true">
         <span class="keys-cluster">
           <kbd>W</kbd>
           <span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
         </span>
-        <span class="keys-label">Yurish: WASD<br>Kamera: sichqoncha<br>Yaqinlashtirish: g‘ildirak</span>
+        <span class="keys-label">Yurish: WASD<br>Kamera: sichqoncha<br>Amal: E · Shift Lock: Shift</span>
       </div>
 
       <div class="game-joystick" id="game-joystick" aria-label="Harakat joysticki">
@@ -415,8 +458,24 @@ export function gameScreen(room, playerId) {
       <button type="button" class="game-action-btn" id="game-action-btn" aria-label="Sakra" title="Sakra">
         <span class="action-shine" aria-hidden="true"></span>
         ${icon('jump')}
-        <span class="action-text">Sakra</span>
+        <span class="action-text" id="game-action-text">Sakra</span>
       </button>
+
+      <aside class="game-panel" id="game-panel" hidden aria-label="Bozor amallari paneli">
+        <div class="game-panel-head">
+          <span class="game-panel-icon" id="game-panel-icon" aria-hidden="true">${icon('coins')}</span>
+          <div class="game-panel-titles">
+            <span class="game-panel-kicker" id="game-panel-kicker">Bugungi auktsion</span>
+            <h2 id="game-panel-title">Auktsion</h2>
+          </div>
+          <button type="button" class="icon-btn game-panel-close" id="game-panel-close" aria-label="Panelni yopish" title="Yopish">${icon('x')}</button>
+        </div>
+        <div class="game-panel-body" id="game-panel-body"></div>
+      </aside>
+
+      <section class="game-results" id="game-results" role="dialog" aria-modal="true" aria-labelledby="results-title" hidden>
+        <div class="results-card" id="results-card"></div>
+      </section>
 
       <aside class="game-chat panel" id="game-chat-panel" hidden aria-label="Xona chati">
         <div class="chat-head game-chat-head">

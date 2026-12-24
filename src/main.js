@@ -1,6 +1,18 @@
 import './styles.css';
 import './theme.css';
 import { CONFIG } from '../config.js';
+import { STALLS } from '../world.js';
+import {
+  AUCTION_POINT,
+  MARKET,
+  PRODUCTS,
+  PRODUCT_KEYS,
+  clampPrice,
+  priceBounds,
+  productBasePrice,
+  stallFrontPoint,
+  totalUnits,
+} from '../market.js';
 import { icon, brandMark } from './icons.js';
 import { avatarSrc, PRESET_COUNT } from './avatars.js';
 import { $, $$, esc, fullName, formatTime, charLength, trapFocusIn } from './dom.js';
@@ -61,6 +73,17 @@ const state = {
   lastGameState: null,
   gameChatOpen: false,
   unreadChat: 0,
+  // 3-bosqich: auktsion/rasta paneli, qo‘llanma va yo‘naltirish
+  gamePanel: null,
+  panelBusy: false,
+  nearInteraction: null,
+  tutorial: null,
+  tutorialStep: -1,
+  tutorialSec: -1,
+  tutorialShownFor: null,
+  resultsShownFor: null,
+  gamePanelSig: '',
+  gameResultsSig: '',
 };
 
 let currentModal = null;
@@ -843,7 +866,17 @@ function teardownWorld() {
   state.worldCode = null;
   state.gameChatOpen = false;
   state.unreadChat = 0;
-  $('#lobby-screen')?.classList.remove('world-failed');
+  state.gamePanel = null;
+  state.panelBusy = false;
+  state.nearInteraction = null;
+  state.tutorial = null;
+  state.tutorialStep = -1;
+  state.tutorialSec = -1;
+  state.gamePanelSig = '';
+  state.gameResultsSig = '';
+  document.body.classList.remove('game-finished');
+  document.body.classList.remove('shift-lock-on');
+  $('#lobby-screen')?.classList.remove('world-failed', 'game-finished', 'panel-open', 'tutorial-open');
 }
 
 function showWorldFallback(message) {
@@ -918,6 +951,10 @@ async function initGameWorld(room) {
         if (!current || !current.started || current.code !== code) return;
         socket.emit('game:input', input);
       },
+      onAction: () => {
+        if (state.view !== 'lobby' || !state.room || state.room.code !== code) return;
+        triggerGameAction();
+      },
     });
   } catch (err) {
     state.worldLoading = false;
@@ -941,6 +978,7 @@ async function initGameWorld(room) {
   if (current.game && Array.isArray(current.game.players)) world.applyServerState(current.game);
   if (state.lastGameState && state.lastGameState.code === code) world.applyServerState(state.lastGameState);
   world.start();
+  updateStage3Ui(state.lastGameState);
 }
 
 function updateGameHud(room) {
@@ -985,6 +1023,617 @@ function updateGameOfflineWarn(room) {
   }
   el.textContent = text;
   el.hidden = !text;
+}
+
+// ============================================================
+// 3-bosqich: auktsion, rasta, qo‘llanma va yo‘naltirish UI
+// ============================================================
+
+const TUTORIAL_DURATION_MS = 30000;
+
+function isCoarseUi() {
+  try {
+    return Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  } catch {
+    return false;
+  }
+}
+
+function formatNumber(value) {
+  const n = Math.round(Number(value) || 0);
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function formatSom(value) {
+  return `${formatNumber(value)} so‘m`;
+}
+
+function formatCountdown(ms) {
+  const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function setTextIfChanged(el, text) {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
+function localPlayerOf(game) {
+  if (!game || !Array.isArray(game.players)) return null;
+  return game.players.find((p) => p && p.id === state.playerId) || null;
+}
+
+function selfStallOf(self) {
+  if (!self || !Number.isInteger(self.stallIndex)) return null;
+  return STALLS[self.stallIndex] || null;
+}
+
+function nearContextOf(game, self) {
+  if (!game || game.phase !== 'playing' || !self) {
+    return { interaction: null, distAuction: Infinity, distStall: Infinity };
+  }
+  const px = Number(self.x);
+  const pz = Number(self.z);
+  if (!Number.isFinite(px) || !Number.isFinite(pz)) {
+    return { interaction: null, distAuction: Infinity, distStall: Infinity };
+  }
+  const distAuction = Math.hypot(px - AUCTION_POINT.x, pz - AUCTION_POINT.z);
+  const stall = selfStallOf(self);
+  const distStall = stall ? Math.hypot(px - stall.x, pz - stall.z) : Infinity;
+  const inAuction = distAuction <= AUCTION_POINT.radius;
+  const inStall = distStall <= MARKET.stallInteractRadius;
+  let interaction = null;
+  if (inAuction && inStall) {
+    const aRatio = distAuction / Math.max(0.01, AUCTION_POINT.radius);
+    const sRatio = distStall / Math.max(0.01, MARKET.stallInteractRadius);
+    interaction = aRatio <= sRatio ? 'auction' : 'stall';
+  } else if (inAuction) {
+    interaction = 'auction';
+  } else if (inStall) {
+    interaction = 'stall';
+  }
+  return { interaction, distAuction, distStall };
+}
+
+function guidanceFor(game, self) {
+  const stall = selfStallOf(self);
+  const stallTarget = stall ? stallFrontPoint(stall) : null;
+  const auctionTarget = { x: AUCTION_POINT.x, z: AUCTION_POINT.z + 1.75 };
+  const stockTotal = totalUnits(self.stock || {});
+  const shelfTotal = totalUnits(self.shelf || {});
+
+  if (shelfTotal <= 0 && stockTotal > 0 && stallTarget) {
+    return {
+      task: 'O‘z rastangizga boring va tovarni tokchaga qo‘ying',
+      target: stallTarget,
+    };
+  }
+  if (shelfTotal <= 0) {
+    return {
+      task: 'Auktsionga boring va tovar lotini oling',
+      target: auctionTarget,
+    };
+  }
+  if (stockTotal > 0 && stallTarget) {
+    return {
+      task: 'Yana tovarni tokchaga qo‘ying yoki narxni belgilang',
+      target: stallTarget,
+    };
+  }
+  return {
+    task: 'Xaridorlarni kuting yoki narxni rastangizda tekshiring',
+    target: stallTarget || auctionTarget,
+  };
+}
+
+function startGameTutorial(room) {
+  if (!room || state.tutorialShownFor === room.code) return;
+  if (room.game && room.game.phase === 'finished') return;
+  state.tutorialShownFor = room.code;
+  const now = Date.now();
+  state.tutorial = { startedAt: now, endsAt: now + TUTORIAL_DURATION_MS, durationMs: TUTORIAL_DURATION_MS };
+  state.tutorialStep = -1;
+  state.tutorialSec = -1;
+  const el = $('#game-tutorial');
+  if (el) el.hidden = false;
+  $('#lobby-screen')?.classList.add('tutorial-open');
+  updateGameTutorial(state.lastGameState);
+}
+
+function dismissGameTutorial() {
+  if (!state.tutorial) return;
+  state.tutorial = null;
+  state.tutorialStep = -1;
+  state.tutorialSec = -1;
+  const el = $('#game-tutorial');
+  if (el) el.hidden = true;
+  $('#lobby-screen')?.classList.remove('tutorial-open');
+}
+
+function updateGameTutorial(game) {
+  const el = $('#game-tutorial');
+  const screen = $('#lobby-screen');
+  if (!state.tutorial) {
+    if (el && !el.hidden) el.hidden = true;
+    screen?.classList.remove('tutorial-open');
+    return;
+  }
+  const now = Date.now();
+  const left = Math.max(0, state.tutorial.endsAt - now);
+  if (left <= 0) {
+    dismissGameTutorial();
+    return;
+  }
+  if (el) el.hidden = false;
+  screen?.classList.add('tutorial-open');
+
+  const elapsed = Math.max(0, now - state.tutorial.startedAt);
+  const progress = Math.min(1, elapsed / state.tutorial.durationMs);
+  const seconds = Math.ceil(left / 1000);
+  if (seconds !== state.tutorialSec) {
+    state.tutorialSec = seconds;
+    setTextIfChanged($('#tutorial-count'), `${seconds}s`);
+  }
+  const bar = $('#tutorial-progress');
+  if (bar) {
+    const width = `${Math.round(progress * 100)}%`;
+    if (bar.style.width !== width) bar.style.width = width;
+  }
+
+  const self = localPlayerOf(game);
+  const shelfTotal = self ? totalUnits(self.shelf || {}) : 0;
+  const stockTotal = self ? totalUnits(self.stock || {}) : 0;
+  let step = Math.min(3, Math.floor(progress * 4));
+  if (shelfTotal > 0) step = Math.max(step, 2);
+  else if (stockTotal > 0) step = Math.max(step, 1);
+  if (step !== state.tutorialStep) {
+    state.tutorialStep = step;
+    $$('#tutorial-steps [data-tutorial-step]').forEach((li, index) => {
+      li.classList.toggle('is-active', index === step);
+      li.classList.toggle('is-done', index < step);
+    });
+  }
+}
+
+function gamePanelSignature(kind, game, self) {
+  return JSON.stringify({
+    k: kind,
+    p: game.phase,
+    d: game.day,
+    m: Math.round(Number(self.money) || 0),
+    st: self.stock,
+    sh: self.shelf,
+    pr: self.prices,
+    a: game.auction?.lots,
+    sale: self.sales,
+    units: self.unitsSold,
+  });
+}
+
+function auctionProductRowHtml(key, game, self) {
+  const product = PRODUCTS[key] || { name: key, basePrice: productBasePrice(key), color: '#f09a1f' };
+  const lot = game.auction?.lots?.[key] || { left: 0, price: productBasePrice(key) };
+  const lotSize = MARKET.lotSize;
+  const unitPrice = Math.max(0, Number(lot.price) || 0);
+  const cost = unitPrice * lotSize;
+  const left = Math.max(0, Number(lot.left) || 0);
+  const money = Math.round(Number(self.money) || 0);
+  const stockHave = Number(self.stock?.[key]) || 0;
+  const soldOut = left < lotSize;
+  const noMoney = money < cost;
+  const noRoom = stockHave + lotSize > MARKET.stockCapacity;
+  const playing = game.phase === 'playing';
+  const disabled = !playing || soldOut || noMoney || noRoom || state.panelBusy;
+  let reason = '';
+  if (soldOut) reason = 'Tugadi';
+  else if (noMoney) reason = 'Pul yetarli emas';
+  else if (noRoom) reason = 'Ombor to‘la';
+  const label = soldOut ? 'Tugadi' : `${lotSize} dona olish · ${formatSom(cost)}`;
+  return `<article class="product-card${soldOut ? ' is-soldout' : ''}">
+    <div class="product-main">
+      <span class="product-swatch" style="--prod:${esc(product.color || '#f09a1f')}" aria-hidden="true">${icon('box')}</span>
+      <div class="product-info">
+        <strong class="product-name">${esc(product.name)}</strong>
+        <span class="product-meta"><span>1 dona: <b>${formatSom(unitPrice)}</b></span><span>Auktsionda: <b>${left} dona</b></span><span>Omborda: <b>${stockHave} dona</b></span></span>
+      </div>
+    </div>
+    <button type="button" class="product-btn buy-btn" data-buy-product="${esc(key)}" ${disabled ? 'disabled' : ''} title="${esc(reason || 'Lotni sotib olish')}">
+      ${icon('coins')} <span>${esc(label)}</span>
+    </button>
+    ${reason && !soldOut && !state.panelBusy ? `<span class="product-reason">${esc(reason)}</span>` : ''}
+  </article>`;
+}
+
+function stallProductRowHtml(key, self) {
+  const product = PRODUCTS[key] || { name: key, basePrice: productBasePrice(key), color: '#f09a1f' };
+  const basePrice = productBasePrice(key);
+  const stock = Number(self.stock?.[key]) || 0;
+  const shelf = Number(self.shelf?.[key]) || 0;
+  const price = clampPrice(key, self.prices?.[key] ?? basePrice);
+  const bounds = priceBounds(key);
+  const roomLeft = Math.max(0, MARKET.shelfCapacity - shelf);
+  const canMove = Math.min(stock, roomLeft);
+  const stockDisabled = state.panelBusy || stock <= 0 || roomLeft <= 0;
+  const minusDisabled = state.panelBusy || price <= bounds.min;
+  const plusDisabled = state.panelBusy || price >= bounds.max;
+  const ratio = price / Math.max(1, basePrice);
+  const priceNote = ratio < 0.9 ? 'Arzon — tez sotiladi' : ratio > 1.12 ? 'Qimmat — foyda ko‘p' : 'Bozor narxida';
+  let stockLabel = 'Tokchaga qo‘yish';
+  if (canMove > 0) stockLabel = `Tokchaga qo‘yish (${canMove} dona)`;
+  else if (stock <= 0) stockLabel = 'Omborda yo‘q';
+  else if (roomLeft <= 0) stockLabel = 'Tokcha to‘la';
+  return `<article class="product-card stall-card">
+    <div class="product-main">
+      <span class="product-swatch" style="--prod:${esc(product.color || '#f09a1f')}" aria-hidden="true">${icon('box')}</span>
+      <div class="product-info">
+        <strong class="product-name">${esc(product.name)}</strong>
+        <span class="product-meta"><span>Ombor: <b>${stock} dona</b></span><span>Tokcha: <b>${shelf}/${MARKET.shelfCapacity}</b></span><span>Bozor narxi: <b>${formatSom(basePrice)}</b></span></span>
+      </div>
+    </div>
+    <div class="price-row">
+      <div class="price-control" role="group" aria-label="${esc(product.name)} narxi">
+        <button type="button" class="price-btn" data-price-product="${esc(key)}" data-price-delta="-1" ${minusDisabled ? 'disabled' : ''} aria-label="Narxni pasaytirish">-</button>
+        <span class="price-value">${formatSom(price)}</span>
+        <button type="button" class="price-btn" data-price-product="${esc(key)}" data-price-delta="1" ${plusDisabled ? 'disabled' : ''} aria-label="Narxni oshirish">+</button>
+      </div>
+      <span class="price-hint">${esc(priceNote)}</span>
+    </div>
+    <button type="button" class="product-btn stock-btn" data-stock-product="${esc(key)}" ${stockDisabled ? 'disabled' : ''}>
+      ${icon('box')} <span>${esc(stockLabel)}</span>
+    </button>
+  </article>`;
+}
+
+function buildGamePanelBody(kind, game, self) {
+  const stockTotal = totalUnits(self.stock || {});
+  const shelfTotal = totalUnits(self.shelf || {});
+  if (kind === 'auction') {
+    return `<p class="panel-note">Har kuni auktsion narxlari yangilanadi. Lotni tanlang — ${MARKET.lotSize} dona tovar omborga tushadi.</p>
+      <div class="panel-stats">
+        <span class="panel-stat"><span>Pulingiz</span><b>${formatSom(self.money)}</b></span>
+        <span class="panel-stat"><span>Ombor</span><b>${stockTotal}/${MARKET.stockCapacity} dona</b></span>
+        <span class="panel-stat"><span>Tokcha</span><b>${shelfTotal} dona</b></span>
+      </div>
+      <div class="product-list">${PRODUCT_KEYS.map((key) => auctionProductRowHtml(key, game, self)).join('')}</div>`;
+  }
+  return `<p class="panel-note">Tovarni ombordan tokchaga qo‘ying va narxni belgilang. Xaridorlar tokchadagi tovarni tanlab sotib oladi.</p>
+    <div class="panel-stats">
+      <span class="panel-stat"><span>Pulingiz</span><b>${formatSom(self.money)}</b></span>
+      <span class="panel-stat"><span>Savdo tushumi</span><b>${formatSom(self.sales || 0)}</b></span>
+      <span class="panel-stat"><span>Sotilgan</span><b>${Math.round(Number(self.unitsSold) || 0)} dona</b></span>
+    </div>
+    <div class="product-list">${PRODUCT_KEYS.map((key) => stallProductRowHtml(key, self)).join('')}</div>`;
+}
+
+function hideGamePanelUi() {
+  state.gamePanel = null;
+  state.gamePanelSig = '';
+  const el = $('#game-panel');
+  if (el) {
+    el.hidden = true;
+    el.classList.remove('is-busy');
+  }
+  $('#lobby-screen')?.classList.remove('panel-open');
+}
+
+function renderGamePanel(force = false) {
+  const el = $('#game-panel');
+  const screen = $('#lobby-screen');
+  if (!el) return;
+  const game = state.lastGameState;
+  const kind = state.gamePanel;
+  if (!kind || !game || game.phase !== 'playing') {
+    if (!el.hidden) el.hidden = true;
+    screen?.classList.remove('panel-open');
+    state.gamePanelSig = '';
+    return;
+  }
+  const self = localPlayerOf(game);
+  if (!self) {
+    if (!el.hidden) el.hidden = true;
+    return;
+  }
+  const sig = gamePanelSignature(kind, game, self);
+  if (!force && !el.hidden && sig === state.gamePanelSig) {
+    el.classList.toggle('is-busy', Boolean(state.panelBusy));
+    return;
+  }
+  const body = $('#game-panel-body');
+  const prevScroll = body ? body.scrollTop : 0;
+  const sameKind = el.dataset.kind === kind;
+  setTextIfChanged(
+    $('#game-panel-kicker'),
+    kind === 'auction' ? `Bugungi auktsion · ${game.day}-kun` : `Sizning rastangiz · ${game.day}-kun`
+  );
+  setTextIfChanged($('#game-panel-title'), kind === 'auction' ? 'Auktsion' : 'Mening rastam');
+  const iconEl = $('#game-panel-icon');
+  if (iconEl) {
+    const iconName = kind === 'auction' ? 'coins' : 'store';
+    if (iconEl.dataset.ico !== iconName) {
+      iconEl.innerHTML = icon(iconName);
+      iconEl.dataset.ico = iconName;
+    }
+  }
+  if (body) {
+    body.innerHTML = buildGamePanelBody(kind, game, self);
+    body.scrollTop = sameKind ? prevScroll : 0;
+  }
+  el.dataset.kind = kind;
+  el.classList.toggle('is-busy', Boolean(state.panelBusy));
+  el.hidden = false;
+  screen?.classList.add('panel-open');
+  state.gamePanelSig = sig;
+}
+
+function openGamePanel(kind) {
+  const game = state.lastGameState;
+  if (!kind || !game || game.phase !== 'playing') return;
+  if (state.gameChatOpen) closeGameChat();
+  // Shift Lock yoqilgan bo‘lsa, panelda sichqoncha bilan ishlash uchun uni o‘chiramiz
+  try {
+    state.world?.exitShiftLock?.();
+  } catch {
+    // e’tiborsiz
+  }
+  state.gamePanel = kind;
+  state.gamePanelSig = '';
+  renderGamePanel(true);
+  updateStage3Ui();
+  playSfx('pop');
+}
+
+function closeGamePanel() {
+  if (!state.gamePanel) return;
+  hideGamePanelUi();
+  updateStage3Ui();
+}
+
+function handleContextAction() {
+  const game = state.lastGameState;
+  if (!game || game.phase !== 'playing') return false;
+  const self = localPlayerOf(game);
+  const interaction = nearContextOf(game, self).interaction;
+  state.nearInteraction = interaction;
+  if (!interaction) return false;
+  if (state.gamePanel === interaction) closeGamePanel();
+  else openGamePanel(interaction);
+  return true;
+}
+
+async function buyAuctionProduct(product) {
+  if (state.panelBusy || !PRODUCTS[product]) return;
+  const game = state.lastGameState;
+  if (!game || game.phase !== 'playing') return;
+  state.panelBusy = true;
+  const panel = $('#game-panel');
+  panel?.classList.add('is-busy');
+  try {
+    const res = await request('game:auction:buy', { product });
+    playSfx('success');
+    toast(`${PRODUCTS[product].name} — ${MARKET.lotSize} dona olindi (${formatSom(res.cost)})`, 'success', 2000);
+  } catch (err) {
+    playSfx('error');
+    toast(extractError(err), 'error');
+  } finally {
+    state.panelBusy = false;
+    panel?.classList.remove('is-busy');
+    renderGamePanel(true);
+    updateStage3Ui();
+  }
+}
+
+async function moveProductToShelf(product) {
+  if (state.panelBusy || !PRODUCTS[product]) return;
+  const game = state.lastGameState;
+  if (!game || game.phase !== 'playing') return;
+  state.panelBusy = true;
+  const panel = $('#game-panel');
+  panel?.classList.add('is-busy');
+  try {
+    const res = await request('game:stall:stock', { product });
+    playSfx('success');
+    toast(`${PRODUCTS[product].name}: tokchaga ${res.moved} dona qo‘yildi`, 'success', 1700);
+  } catch (err) {
+    playSfx('error');
+    toast(extractError(err), 'error');
+  } finally {
+    state.panelBusy = false;
+    panel?.classList.remove('is-busy');
+    renderGamePanel(true);
+    updateStage3Ui();
+  }
+}
+
+async function changeProductPrice(product, delta) {
+  if (state.panelBusy || !PRODUCTS[product]) return;
+  const step = Number(delta);
+  if (!Number.isFinite(step) || step === 0) return;
+  const game = state.lastGameState;
+  if (!game || game.phase !== 'playing') return;
+  state.panelBusy = true;
+  const panel = $('#game-panel');
+  panel?.classList.add('is-busy');
+  try {
+    await request('game:stall:price', { product, delta: step });
+    playSfx('tap');
+  } catch (err) {
+    playSfx('error');
+    toast(extractError(err), 'error');
+  } finally {
+    state.panelBusy = false;
+    panel?.classList.remove('is-busy');
+    renderGamePanel(true);
+    updateStage3Ui();
+  }
+}
+
+function renderGameResults(game) {
+  const el = $('#game-results');
+  const card = $('#results-card');
+  if (!el || !card) return;
+  const rankings = Array.isArray(game.rankings) ? game.rankings : [];
+  const winner = game.winner || rankings[0] || null;
+  const host = state.room?.hostId === state.playerId;
+  const sig = JSON.stringify({ r: rankings, w: winner, host });
+  if (sig !== state.gameResultsSig) {
+    state.gameResultsSig = sig;
+    const winnerName = winner ? `${winner.firstName || ''} ${winner.lastName || ''}`.trim() || 'G‘olib' : 'G‘olib';
+    const selfWon = Boolean(winner && winner.playerId === state.playerId);
+    const rows = rankings
+      .map((r, index) => {
+        const rank = Number(r.rank) || index + 1;
+        const isWinner = rank === 1;
+        const isSelf = r.playerId === state.playerId;
+        const name = `${r.firstName || ''} ${r.lastName || ''}`.trim() || 'O‘yinchi';
+        const place = isWinner ? icon('crown') : String(rank);
+        const tags = `${isSelf ? '<span class="results-tag tag-you">Siz</span>' : ''}${
+          r.isBot ? '<span class="results-tag tag-bot">Bot</span>' : ''
+        }`;
+        return `<li class="results-row${isWinner ? ' is-winner' : ''}${isSelf ? ' is-self' : ''}">
+          <span class="results-place" aria-label="${rank}-o‘rin">${place}</span>
+          <img class="results-avatar" src="${esc(avatarSrc(r.avatar))}" alt="" draggable="false">
+          <div class="results-who">
+            <span class="results-name">${esc(name)} ${tags}</span>
+            <span class="results-detail">Savdo: ${formatSom(r.sales || 0)} · Sotilgan: ${Math.round(Number(r.units) || 0)} dona</span>
+          </div>
+          <strong class="results-money">${formatSom(r.money || 0)}<small>${Math.round(Number(r.stockUnits) || 0)} dona zaxira</small></strong>
+        </li>`;
+      })
+      .join('');
+    card.innerHTML = `<div class="results-crown" aria-hidden="true">${icon('crown')}</div>
+      <span class="results-kicker">${CONFIG.market.days} kunlik musobaqa yakunlandi</span>
+      <h2 class="results-title" id="results-title">${selfWon ? 'Siz — Bozor Qirolisiz!' : `${esc(winnerName)} — Bozor Qiroli!`}</h2>
+      <p class="results-sub">${
+        selfWon
+          ? 'Eng ko‘p pul yig‘ib, butun bozorni egalladingiz. Tabriklaymiz!'
+          : `${esc(winnerName)} eng ko‘p pul yig‘di. Keyingi safar siz ham chempion bo‘ling!`
+      }</p>
+      <ol class="results-list" aria-label="Yakuniy reyting">${
+        rows || '<li class="results-row"><div class="results-who"><span class="results-name">Natijalar yo‘q</span></div></li>'
+      }</ol>
+      <div class="results-actions">
+        <button type="button" class="btn btn-primary btn-lg" id="results-exit-btn">${icon('logout')} ${
+          host ? 'Xonani yopish' : 'Xonadan chiqish'
+        }</button>
+      </div>`;
+  }
+  el.hidden = false;
+}
+
+function updateStage3Ui(gameArg) {
+  const screen = $('#lobby-screen');
+  if (!screen || screen.dataset.mode !== 'game' || state.view !== 'lobby' || !state.room) return;
+  const game = gameArg || state.lastGameState;
+  if (!game) return;
+  if (game.serverNow) state.serverOffset = game.serverNow - Date.now();
+  const now = Date.now() + state.serverOffset;
+  const self = localPlayerOf(game);
+  const finished = game.phase === 'finished';
+  const playing = game.phase === 'playing';
+  const daysTotal = game.daysTotal || CONFIG.market.days;
+  const timerText = finished ? '00:00' : formatCountdown((Number(game.dayEndsAt) || now) - now);
+
+  setTextIfChanged($('#hud-day'), `${Math.max(1, Math.round(Number(game.day) || 1))}/${daysTotal}-kun`);
+  setTextIfChanged($('#hud-money'), formatSom(self ? self.money : 0));
+  setTextIfChanged($('#hud-timer'), timerText);
+  setTextIfChanged($('#guide-timer b'), timerText);
+
+  const guideEl = $('#game-guide');
+  const promptEl = $('#game-prompt');
+  const actionBtn = $('#game-action-btn');
+  const actionText = $('#game-action-text');
+  const guideOpenBtn = $('#guide-open-btn');
+
+  if (finished) {
+    document.body.classList.add('game-finished');
+    screen.classList.add('game-finished');
+    hideGamePanelUi();
+    dismissGameTutorial();
+    if (guideEl) guideEl.hidden = true;
+    if (promptEl) promptEl.hidden = true;
+    if (state.world && typeof state.world.setGuidance === 'function') state.world.setGuidance(null);
+    try {
+      state.world?.exitShiftLock?.();
+    } catch {
+      // e’tiborsiz
+    }
+    state.nearInteraction = null;
+    renderGameResults(game);
+    if (state.resultsShownFor !== state.room.code) {
+      state.resultsShownFor = state.room.code;
+      playSfx('success');
+    }
+    return;
+  }
+
+  document.body.classList.remove('game-finished');
+  screen.classList.remove('game-finished');
+  const resultsEl = $('#game-results');
+  if (resultsEl && !resultsEl.hidden) resultsEl.hidden = true;
+  if (!self) return;
+
+  const interaction = nearContextOf(game, self).interaction;
+  state.nearInteraction = interaction;
+  if (state.gamePanel === 'auction' && interaction !== 'auction') hideGamePanelUi();
+  if (state.gamePanel === 'stall' && interaction !== 'stall') hideGamePanelUi();
+
+  const guidance = guidanceFor(game, self);
+  if (guideEl) {
+    guideEl.hidden = !playing;
+    setTextIfChanged($('#guide-task'), guidance.task);
+    if (guideOpenBtn) {
+      const showOpen = Boolean(playing && interaction && !state.gamePanel);
+      guideOpenBtn.hidden = !showOpen;
+      if (showOpen) {
+        setTextIfChanged(guideOpenBtn, 'Ochish');
+        guideOpenBtn.setAttribute(
+          'aria-label',
+          interaction === 'auction' ? 'Auktsionni ochish' : 'Rastani ochish'
+        );
+      }
+    }
+  }
+  if (state.world && typeof state.world.setGuidance === 'function') state.world.setGuidance(guidance.target);
+
+  updateGameTutorial(game);
+
+  if (promptEl) {
+    const showPrompt = Boolean(playing && interaction && !state.gamePanel);
+    promptEl.hidden = !showPrompt;
+    if (showPrompt) {
+      const touch = isCoarseUi();
+      const keyEl = $('#game-prompt-key');
+      if (keyEl) keyEl.hidden = touch;
+      const targetName = interaction === 'auction' ? 'Auktsion' : 'O‘z rastangiz';
+      setTextIfChanged(
+        $('#game-prompt-text'),
+        touch ? `Amal tugmasini bosing — ${targetName}` : `ni bosing — ${targetName}`
+      );
+      promptEl.dataset.kind = interaction;
+    }
+  }
+
+  if (actionBtn) {
+    const contextActive = Boolean(playing && interaction);
+    actionBtn.classList.toggle('is-context', contextActive);
+    if (contextActive) {
+      const open = state.gamePanel === interaction;
+      const label = open ? 'Yopish' : interaction === 'auction' ? 'Auktsion' : 'Rasta';
+      setTextIfChanged(actionText, label);
+      actionBtn.setAttribute(
+        'aria-label',
+        open ? 'Panelni yopish' : interaction === 'auction' ? 'Auktsionni ochish' : 'Rastani ochish'
+      );
+      actionBtn.title = open ? 'Panelni yopish' : interaction === 'auction' ? 'Auktsion (E)' : 'Rastangiz (E)';
+    } else {
+      setTextIfChanged(actionText, 'Sakra');
+      actionBtn.setAttribute('aria-label', 'Sakra');
+      actionBtn.title = 'Sakra (Space)';
+    }
+  }
+
+  renderGamePanel(false);
 }
 
 function playGameWelcome() {
@@ -1040,7 +1689,9 @@ function mountGameScreen(room, playerId) {
   teardownWorld();
   state.gameChatOpen = false;
   state.unreadChat = 0;
-  state.lastGameState = null;
+  state.lastGameState = room.game
+    ? { ...room.game, code: room.code, serverNow: room.serverNow || Date.now() }
+    : null;
   state.worldCode = room.code;
   state.chatAutoScroll = true;
   state.serverOffset = (room.serverNow || Date.now()) - Date.now();
@@ -1052,10 +1703,15 @@ function mountGameScreen(room, playerId) {
   updateGameOfflineWarn(room);
   playGameWelcome();
   syncChatFromRoom({ scroll: true, force: true });
+  startGameTutorial(room);
+  updateStage3Ui(state.lastGameState);
   initGameWorld(room);
 }
 
 function triggerGameAction() {
+  if (state.lastGameState && state.lastGameState.phase === 'finished') return;
+  const game = state.lastGameState;
+  if (game && game.phase === 'playing' && handleContextAction()) return;
   const btn = $('#game-action-btn');
   if (btn) {
     btn.classList.remove('is-bumped');
@@ -1083,12 +1739,19 @@ function applyGameView(room) {
     return;
   }
   state.serverOffset = (room.serverNow || Date.now()) - Date.now();
+  if (room.game) {
+    state.lastGameState = { ...room.game, code: room.code, serverNow: room.serverNow || Date.now() };
+  }
   updateGameHud(room);
   updateGameOfflineWarn(room);
   if (state.world) {
     state.world.setPlayers(gameRoster(room));
     if (room.game && Array.isArray(room.game.players)) state.world.applyServerState(room.game);
+    if (state.lastGameState && state.lastGameState.code === room.code) {
+      state.world.applyServerState(state.lastGameState);
+    }
   }
+  updateStage3Ui(state.lastGameState);
 }
 
 function confirmLeaveGame() {
@@ -1254,11 +1917,45 @@ function bindLobbyView() {
     }
     if (target.closest('#game-chat-btn')) {
       if (state.gameChatOpen) closeGameChat();
-      else openGameChat();
+      else {
+        if (state.gamePanel) closeGamePanel();
+        openGameChat();
+      }
       return;
     }
     if (target.closest('#game-action-btn')) {
       triggerGameAction();
+      return;
+    }
+    if (target.closest('#game-panel-close')) {
+      closeGamePanel();
+      return;
+    }
+    if (target.closest('#guide-open-btn') || target.closest('#game-prompt')) {
+      handleContextAction();
+      return;
+    }
+    if (target.closest('#tutorial-skip')) {
+      dismissGameTutorial();
+      return;
+    }
+    if (target.closest('#results-exit-btn')) {
+      confirmLeaveGame();
+      return;
+    }
+    const buyBtn = target.closest('[data-buy-product]');
+    if (buyBtn) {
+      buyAuctionProduct(buyBtn.dataset.buyProduct);
+      return;
+    }
+    const stockBtn = target.closest('[data-stock-product]');
+    if (stockBtn) {
+      moveProductToShelf(stockBtn.dataset.stockProduct);
+      return;
+    }
+    const priceBtn = target.closest('[data-price-product]');
+    if (priceBtn) {
+      changeProductPrice(priceBtn.dataset.priceProduct, Number(priceBtn.dataset.priceDelta));
       return;
     }
     if (target.closest('#game-chat-close')) {
@@ -1521,6 +2218,14 @@ function exitLobbyLocally() {
   state.gameChatOpen = false;
   state.unreadChat = 0;
   state.lastGameState = null;
+  state.gamePanel = null;
+  state.panelBusy = false;
+  state.nearInteraction = null;
+  state.tutorial = null;
+  state.tutorialShownFor = null;
+  state.resultsShownFor = null;
+  state.gamePanelSig = '';
+  state.gameResultsSig = '';
   closeModal({ silent: true });
   showRooms();
 }
@@ -1623,6 +2328,28 @@ async function tryRejoin() {
   }
 }
 
+// Escape: ochiq panel / qo‘llanma / chatni yopadi (Shift Lockni boshqaruv moduli yopadi)
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || currentModal) return;
+  if (state.view !== 'lobby' || !state.room || !state.room.started) return;
+  if (document.body.classList.contains('modal-open')) return;
+  if (state.world && state.world.shiftLock) return;
+  if (state.gamePanel) {
+    event.preventDefault();
+    closeGamePanel();
+    return;
+  }
+  if (state.tutorial) {
+    event.preventDefault();
+    dismissGameTutorial();
+    return;
+  }
+  if (state.gameChatOpen) {
+    event.preventDefault();
+    closeGameChat();
+  }
+});
+
 // ============================================================
 // Socket events
 // ============================================================
@@ -1666,6 +2393,19 @@ socket.on('game:state', (payload) => {
   if (state.view !== 'lobby' || !state.room.started) return;
   state.lastGameState = payload;
   if (state.world) state.world.applyServerState(payload);
+  updateStage3Ui(payload);
+});
+
+socket.on('game:sale', (payload) => {
+  if (!payload || !state.room || payload.code !== state.room.code) return;
+  if (state.view !== 'lobby' || payload.playerId !== state.playerId) return;
+  const name = payload.productName || PRODUCTS[payload.product]?.name || 'Tovar';
+  const qty = Math.max(0, Math.round(Number(payload.qty) || 0));
+  const total = Math.max(0, Math.round(Number(payload.total) || 0));
+  if (qty > 0) {
+    toast(`${name}: ${qty} dona sotildi — +${formatSom(total)}`, 'success', 2200);
+    playSfx('success');
+  }
 });
 
 socket.on('room:chat:message', (payload) => {
@@ -1710,6 +2450,7 @@ window.setInterval(() => {
   if (state.view !== 'lobby' || !state.room) return;
   if (state.room.started) {
     updateGameOfflineWarn(state.room);
+    updateStage3Ui(state.lastGameState);
     return;
   }
   const serverNow = Date.now() + state.serverOffset;

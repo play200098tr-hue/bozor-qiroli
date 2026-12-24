@@ -95,6 +95,19 @@ export const CONFIG = {
       followSharpness: 7.5,
       rotateSpeed: 0.0052,
       zoomSpeed: 0.012,
+      // Shift Lock: yelka ortidan yaqinroq kamera va sichqoncha bilan burish
+      mouseSensitivity: 0.0024,
+      shiftDistance: 4.9,
+      shiftMinDistance: 3.6,
+      shiftMaxDistance: 7.2,
+      shiftPitch: 0.34,
+      shiftMinPitch: 0.12,
+      shiftMaxPitch: 0.7,
+      shiftLookHeight: 1.62,
+      shiftLookAhead: 0.5,
+      shiftShoulder: 0.72,
+      cameraRadius: 0.3,
+      cameraMinHeight: 0.62,
     },
     labelVisibleDistance: 34,
     // Mijozda harakatni yumshatish (server baribir asosiy hisoblanadi)
@@ -102,6 +115,41 @@ export const CONFIG = {
     reconcileSharpness: 4.5,
     reconcileSnapDistance: 1.8,
     remoteLerpSharpness: 11,
+  },
+
+  // 3-bosqich: auktsion, tokchalar, narxlar, xaridorlar, 7 kunlik musobaqa.
+  market: {
+    days: 7,
+    // Bir kun davomiyligi (ms). Testlarda server options orqali qisqartirish mumkin.
+    dayDurationMs: 45000,
+    startingMoney: 1200,
+    lotSize: 5,
+    shelfCapacity: 12,
+    stockCapacity: 40,
+    // Har kuni auktsionda mavjud umumiy miqdor (dona)
+    dailyAuctionUnits: 25,
+    products: [
+      { key: 'spice', name: 'Ziravorlar', basePrice: 24, auctionBase: 14, color: '#f09a1f' },
+      { key: 'fruit', name: 'Mevalar', basePrice: 18, auctionBase: 10, color: '#ff6b3f' },
+      { key: 'textile', name: 'Matolar', basePrice: 34, auctionBase: 20, color: '#2fa8a0' },
+      { key: 'bakery', name: 'Nonlar', basePrice: 16, auctionBase: 9, color: '#d99738' },
+    ],
+    priceMinFactor: 0.55,
+    priceMaxFactor: 1.8,
+    auctionPoint: { x: 4.8, z: 6.8, radius: 3.35, hw: 1.02, hd: 0.68 },
+    stallIndices: [4, 5, 6, 7],
+    stallInteractRadius: 3.5,
+    customers: {
+      // Kun davomiyligiga qarab avtomatik moslashadi (kuniga ~18 xaridor)
+      perDay: 18,
+      minSpawnMs: 350,
+      maxSpawnMs: 1800,
+      maxActive: 9,
+      walkSpeed: 2.9,
+      buyMs: 1150,
+      buyQtyMin: 1,
+      buyQtyMax: 3,
+    },
   },
 };
 

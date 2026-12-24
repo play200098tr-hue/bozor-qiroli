@@ -1,6 +1,23 @@
 import crypto from 'node:crypto';
 import { CONFIG } from '../config.js';
-import { spawnForSlot, resolveWorldMove } from '../world.js';
+import { STALLS, spawnForSlot, resolveWorldMove } from '../world.js';
+import {
+  AUCTION_POINT,
+  MARKET,
+  PLAYER_STALLS,
+  PRODUCT_KEYS,
+  PRODUCTS,
+  clampPrice,
+  dailyAuctionPrice,
+  defaultPrices,
+  emptyAuction,
+  emptyStock,
+  productBasePrice,
+  productName,
+  stallFrontPoint,
+  stallIndexOfSlot,
+  totalUnits,
+} from '../market.js';
 
 const NAME_RE = /^[\p{L}][\p{L}'’‘ʻʼ -]*$/u;
 const CODE_RE = /^[A-Z]{4}$/;
@@ -161,10 +178,15 @@ class Room {
 }
 
 export class RoomManager {
-  constructor(io, { graceMs = CONFIG.room.reconnectGraceMs, tickMs = CONFIG.world.serverTickMs } = {}) {
+  constructor(io, { graceMs = CONFIG.room.reconnectGraceMs, tickMs = CONFIG.world.serverTickMs, dayDurationMs } = {}) {
     this.io = io;
     this.graceMs = graceMs;
     this.tickMs = Math.max(10, Number.isFinite(Number(tickMs)) ? Number(tickMs) : CONFIG.world.serverTickMs);
+    const customDay = Number(dayDurationMs);
+    this.dayDurationMs = Math.max(
+      200,
+      Number.isFinite(customDay) && customDay > 0 ? customDay : CONFIG.market.dayDurationMs
+    );
     this.rooms = new Map();
   }
 
@@ -231,14 +253,50 @@ export class RoomManager {
       yaw: this._round3(p.yaw ?? Math.PI),
       moving: Boolean(p.moving),
       connected: p.connected !== false,
+      money: Math.round(Number(p.money) || 0),
+      stallIndex: Number.isInteger(p.stallIndex) ? p.stallIndex : 0,
+      stock: { ...(p.stock || emptyStock()) },
+      shelf: { ...(p.shelf || emptyStock()) },
+      prices: { ...(p.prices || defaultPrices()) },
+      sales: Math.round(Number(p.totalSales) || 0),
+      unitsSold: Math.round(Number(p.unitsSold) || 0),
     }));
   }
 
   _publicGameState(room) {
+    const game = room.game;
+    const now = Date.now();
+    const finished = game.phase === 'finished';
     return {
       startedAt: room.startedAt,
-      serverNow: Date.now(),
+      serverNow: now,
+      day: game.day,
+      daysTotal: MARKET.days,
+      dayEndsAt: game.dayEndsAt,
+      phase: game.phase,
       players: this._gamePlayers(room),
+      auction: {
+        day: game.auction.day,
+        lots: Object.fromEntries(
+          PRODUCT_KEYS.map((key) => [
+            key,
+            { left: game.auction.lots[key].left, price: game.auction.lots[key].price },
+          ])
+        ),
+      },
+      customers: (game.customers || []).map((c) => ({
+        id: c.id,
+        playerId: c.playerId,
+        product: c.product,
+        stallIndex: c.stallIndex,
+        state: c.state,
+        x: this._round3(c.x),
+        z: this._round3(c.z),
+        yaw: this._round3(c.yaw),
+      })),
+      rankings: finished ? game.rankings.map((r) => ({ ...r })) : [],
+      winner: finished && game.winner ? { ...game.winner } : null,
+      finishedAt: game.finishedAt || null,
     };
   }
 
@@ -247,7 +305,7 @@ export class RoomManager {
     this.io.to(channelFor(room.code)).emit('game:state', {
       code: room.code,
       t: now,
-      players: this._gamePlayers(room),
+      ...this._publicGameState(room),
     });
   }
 
@@ -264,17 +322,32 @@ export class RoomManager {
 
   _initGame(room) {
     this._stopGameLoop(room);
+    const now = Date.now();
+    const spawnEveryMs = Math.max(
+      MARKET.customers.minSpawnMs,
+      Math.min(MARKET.customers.maxSpawnMs, Math.round(this.dayDurationMs / MARKET.customers.perDay))
+    );
     room.game = {
-      startedAt: room.startedAt || Date.now(),
+      startedAt: room.startedAt || now,
       tickTimer: null,
-      lastTickAt: Date.now(),
+      lastTickAt: now,
       ticks: 0,
+      phase: 'playing',
+      day: 1,
+      dayEndsAt: now + this.dayDurationMs,
+      auction: emptyAuction(1, room.code),
+      customers: [],
+      nextCustomerId: 1,
+      nextCustomerAt: now + Math.min(900, spawnEveryMs),
+      spawnEveryMs,
+      finishedAt: null,
+      rankings: [],
+      winner: null,
     };
 
     let slot = 0;
     for (const p of room.players.values()) {
       const spawn = spawnForSlot(slot);
-      slot += 1;
       p.x = spawn.x;
       p.z = spawn.z;
       p.yaw = spawn.yaw;
@@ -285,6 +358,16 @@ export class RoomManager {
       p.inputSeq = 0;
       p.inputWindowAt = 0;
       p.inputWindowCount = 0;
+
+      // 3-bosqich: savdogar holati
+      p.money = MARKET.startingMoney;
+      p.stallIndex = stallIndexOfSlot(slot);
+      p.stock = emptyStock();
+      p.shelf = emptyStock();
+      p.prices = defaultPrices();
+      p.totalSales = 0;
+      p.unitsSold = 0;
+      p.botShopAt = p.isBot ? 0 : null;
 
       if (p.isBot) {
         const waypoints = CONFIG.world.botWaypoints;
@@ -299,7 +382,14 @@ export class RoomManager {
         }
         p.botWp = nearest;
         p.botDir = slot % 2 === 0 ? 1 : -1;
+        // Botlar sal narxni xilma-xil qilib qo‘yadi (raqobat uchun)
+        for (const key of PRODUCT_KEYS) {
+          const base = productBasePrice(key);
+          const bump = ((slot + key.length) % 3) - 1; // -1, 0, 1
+          p.prices[key] = clampPrice(key, base + bump);
+        }
       }
+      slot += 1;
     }
 
     const timer = setInterval(() => this._tickRoom(room.code), this.tickMs);
@@ -345,9 +435,255 @@ export class RoomManager {
     }
   }
 
+  // ---------- 3-bosqich: bozor iqtisodiyoti, xaridorlar, kunlar ----------
+
+  _botAutoRestock(bot) {
+    if (!bot.shelf || !bot.stock) return false;
+    let moved = false;
+    for (const key of PRODUCT_KEYS) {
+      const have = Math.max(0, Number(bot.stock[key]) || 0);
+      const room = Math.max(0, MARKET.shelfCapacity - (Number(bot.shelf[key]) || 0));
+      if (have > 0 && room > 0) {
+        const take = Math.min(have, room);
+        bot.stock[key] = have - take;
+        bot.shelf[key] = (Number(bot.shelf[key]) || 0) + take;
+        moved = true;
+      }
+    }
+    return moved;
+  }
+
+  _tickBotMerchant(bot, room, now) {
+    const game = room.game;
+    if (!game || game.phase !== 'playing') return;
+    this._botAutoRestock(bot);
+    if (now < (bot.botShopAt || 0)) return;
+
+    // Bot omboridagi mahsulotlar tugasa yoki kam bo‘lsa auktsiondan oladi.
+    const total = totalUnits(bot.shelf) + totalUnits(bot.stock);
+    if (total >= 9) {
+      bot.botShopAt = now + 700;
+      return;
+    }
+    const candidates = PRODUCT_KEYS.map((key) => ({
+      key,
+      left: game.auction.lots[key].left,
+      price: game.auction.lots[key].price,
+      have: (Number(bot.shelf[key]) || 0) + (Number(bot.stock[key]) || 0),
+    }))
+      .filter((c) => c.left >= MARKET.lotSize)
+      .sort((a, b) => a.have - b.have || a.price - b.price);
+
+    let bought = false;
+    for (const c of candidates) {
+      const cost = c.price * MARKET.lotSize;
+      if (bot.money < cost) continue;
+      if ((Number(bot.stock[c.key]) || 0) + MARKET.lotSize > MARKET.stockCapacity) continue;
+      bot.money -= cost;
+      bot.stock[c.key] = (Number(bot.stock[c.key]) || 0) + MARKET.lotSize;
+      game.auction.lots[c.key].left -= MARKET.lotSize;
+      bought = true;
+      break;
+    }
+    if (bought) this._botAutoRestock(bot);
+    const pause = 2200 + ((Math.round(Math.abs(bot.x) * 10 + Math.abs(bot.z) * 10) + bot.joinedAt) % 1800);
+    bot.botShopAt = now + pause;
+  }
+
+  _advanceDay(room, now) {
+    const game = room.game;
+    if (game.day >= MARKET.days) {
+      this._finishGame(room, now);
+      return;
+    }
+    game.day += 1;
+    game.dayEndsAt = now + this.dayDurationMs;
+    game.auction = emptyAuction(game.day, room.code);
+    game.nextCustomerAt = now + Math.min(900, game.spawnEveryMs);
+    this._pushSystem(room, `${game.day}-kun boshlandi! Auktsion yangilandi.`);
+  }
+
+  _computeRankings(room) {
+    const list = [...room.players.values()].map((p) => ({
+      playerId: p.id,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      avatar: p.avatar,
+      isBot: Boolean(p.isBot),
+      money: Math.round(Number(p.money) || 0),
+      sales: Math.round(Number(p.totalSales) || 0),
+      units: Math.round(Number(p.unitsSold) || 0),
+      stockUnits: totalUnits(p.shelf || {}) + totalUnits(p.stock || {}),
+    }));
+    list.sort(
+      (a, b) =>
+        b.money - a.money ||
+        b.sales - a.sales ||
+        b.units - a.units ||
+        b.stockUnits - a.stockUnits ||
+        a.playerId.localeCompare(b.playerId)
+    );
+    return list.map((item, index) => ({ ...item, rank: index + 1 }));
+  }
+
+  _finishGame(room, now) {
+    const game = room.game;
+    if (!game || game.phase === 'finished') return;
+    game.phase = 'finished';
+    game.finishedAt = now;
+    game.day = MARKET.days;
+    game.dayEndsAt = now;
+    game.customers = [];
+    game.rankings = this._computeRankings(room);
+    game.winner = game.rankings[0] ? { ...game.rankings[0] } : null;
+    const winnerName = game.winner ? `${game.winner.firstName} ${game.winner.lastName}`.trim() : 'G‘olib';
+    this._pushSystem(room, `O‘yin tugadi! Bozor Qiroli — ${winnerName}.`);
+    this._emitGameState(room, now);
+    this._stopGameLoop(room);
+  }
+
+  _spawnCustomer(room, now) {
+    const game = room.game;
+    const cfg = MARKET.customers;
+    if (game.customers.length >= cfg.maxActive) return;
+
+    const candidates = [];
+    let totalWeight = 0;
+    for (const p of room.players.values()) {
+      if (p.connected === false || !p.shelf) continue;
+      for (const key of PRODUCT_KEYS) {
+        const qty = Number(p.shelf[key]) || 0;
+        if (qty <= 0) continue;
+        const base = productBasePrice(key);
+        const price = Number(p.prices?.[key]) || base;
+        const ratio = price / base;
+        const weight = Math.max(0.08, 1.75 - ratio) * Math.min(qty, 6);
+        totalWeight += weight;
+        candidates.push({ p, key, weight });
+      }
+    }
+    if (!candidates.length || totalWeight <= 0) return;
+
+    let pick = Math.random() * totalWeight;
+    let chosen = candidates[candidates.length - 1];
+    for (const c of candidates) {
+      pick -= c.weight;
+      if (pick <= 0) {
+        chosen = c;
+        break;
+      }
+    }
+
+    const stall = STALLS[chosen.p.stallIndex] || PLAYER_STALLS[0];
+    const front = stallFrontPoint(stall);
+    const north = stall.z > 0;
+    const spawnX = (Math.random() * 2 - 1) * 2.4;
+    const spawnZ = north ? 27.1 : -27.1;
+    const qtyMin = cfg.buyQtyMin;
+    const qtyMax = cfg.buyQtyMax;
+    const qty = qtyMin + Math.floor(Math.random() * (qtyMax - qtyMin + 1));
+    game.customers.push({
+      id: `c${game.nextCustomerId++}`,
+      playerId: chosen.p.id,
+      product: chosen.key,
+      stallIndex: chosen.p.stallIndex,
+      x: spawnX,
+      z: spawnZ,
+      yaw: Math.atan2(front.x - spawnX, front.z - spawnZ),
+      tx: front.x,
+      tz: front.z,
+      exitX: spawnX,
+      exitZ: spawnZ,
+      state: 'to_stall',
+      timer: 0,
+      qty,
+      speed: cfg.walkSpeed * (0.9 + Math.random() * 0.2),
+    });
+    game.lastCustomerSpawnAt = now;
+  }
+
+  _moveCustomer(c, dt) {
+    const dx = c.tx - c.x;
+    const dz = c.tz - c.z;
+    const dist = Math.hypot(dx, dz);
+    const step = c.speed * dt;
+    if (dist <= 0.001) return true;
+    c.yaw = Math.atan2(dx, dz);
+    if (dist <= step) {
+      c.x = c.tx;
+      c.z = c.tz;
+      return true;
+    }
+    c.x += (dx / dist) * step;
+    c.z += (dz / dist) * step;
+    return false;
+  }
+
+  _tickCustomers(room, dt) {
+    const game = room.game;
+    const customers = game.customers;
+    const cfg = MARKET.customers;
+
+    for (let i = customers.length - 1; i >= 0; i -= 1) {
+      const c = customers[i];
+      if (c.state === 'to_stall') {
+        if (this._moveCustomer(c, dt)) {
+          c.state = 'buying';
+          c.timer = cfg.buyMs;
+        }
+      } else if (c.state === 'buying') {
+        c.timer -= dt * 1000;
+        if (c.timer <= 0) {
+          const player = room.players.get(c.playerId);
+          if (player && player.shelf && (Number(player.shelf[c.product]) || 0) > 0) {
+            const take = Math.min(c.qty, Number(player.shelf[c.product]) || 0);
+            const base = productBasePrice(c.product);
+            const price = clampPrice(c.product, player.prices?.[c.product] ?? base);
+            const total = take * price;
+            player.shelf[c.product] = (Number(player.shelf[c.product]) || 0) - take;
+            player.money = (Number(player.money) || 0) + total;
+            player.totalSales = (Number(player.totalSales) || 0) + total;
+            player.unitsSold = (Number(player.unitsSold) || 0) + take;
+            this.io.to(channelFor(room.code)).emit('game:sale', {
+              code: room.code,
+              playerId: player.id,
+              product: c.product,
+              productName: productName(c.product),
+              qty: take,
+              total,
+              day: game.day,
+            });
+          }
+          c.state = 'leaving';
+          c.tx = c.exitX;
+          c.tz = c.exitZ;
+        }
+      } else if (c.state === 'leaving') {
+        if (this._moveCustomer(c, dt)) {
+          customers.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  _tickMarket(room, now, dt) {
+    const game = room.game;
+    if (now >= game.dayEndsAt) {
+      this._advanceDay(room, now);
+      if (game.phase !== 'playing') return false;
+    }
+    this._tickCustomers(room, dt);
+    if (now >= game.nextCustomerAt) {
+      this._spawnCustomer(room, now);
+      game.nextCustomerAt = now + game.spawnEveryMs;
+    }
+    return true;
+  }
+
   _tickRoom(roomCode) {
     const room = this.rooms.get(roomCode);
     if (!room || !room.started || !room.game) return;
+    if (room.game.phase === 'finished') return;
 
     const now = Date.now();
     const dt = Math.min(0.1, Math.max(0, (now - room.game.lastTickAt) / 1000));
@@ -360,6 +696,7 @@ export class RoomManager {
     for (const p of room.players.values()) {
       if (p.isBot) {
         this._tickBot(p, dt);
+        this._tickBotMerchant(p, room, now);
         continue;
       }
       if (p.connected) connectedHumans += 1;
@@ -397,8 +734,128 @@ export class RoomManager {
     }
 
     room.game.ticks += 1;
-    if (connectedHumans === 0) return;
+
+    let stillPlaying = true;
+    if (connectedHumans > 0) {
+      stillPlaying = this._tickMarket(room, now, dt);
+    }
+    if (connectedHumans === 0 || !stillPlaying) return;
     this._emitGameState(room, now);
+  }
+
+  // ---------- 3-bosqich: mijoz amallari (auktsion, tokcha, narx) ----------
+
+  _requirePlaying(socket) {
+    const m = this._requireMembership(socket);
+    const { room, player } = m;
+    if (!room.started || !room.game) {
+      throw new AppError('GAME_NOT_RUNNING', 'O‘yin hali boshlanmagan.');
+    }
+    if (room.game.phase !== 'playing') {
+      throw new AppError('GAME_FINISHED', 'O‘yin allaqachon tugagan.');
+    }
+    if (player.isBot) {
+      throw new AppError('BOT_CONTROL', 'Botni boshqarib bo‘lmaydi.');
+    }
+    return { room, player };
+  }
+
+  _nearPoint(player, point, radius) {
+    return Math.hypot((Number(player.x) || 0) - point.x, (Number(player.z) || 0) - point.z) <= radius + 1e-6;
+  }
+
+  _nearOwnStall(player) {
+    const stall = STALLS[player.stallIndex];
+    if (!stall) return false;
+    return this._nearPoint(player, stall, MARKET.stallInteractRadius);
+  }
+
+  buyAuctionLot(socket, payload = {}) {
+    const { room, player } = this._requirePlaying(socket);
+    if (!this._nearPoint(player, AUCTION_POINT, AUCTION_POINT.radius)) {
+      throw new AppError('TOO_FAR', 'Auktsionga yaqinroq boring.');
+    }
+    const product = typeof payload.product === 'string' ? payload.product : '';
+    if (!PRODUCT_KEYS.includes(product)) {
+      throw new AppError('BAD_PRODUCT', 'Tovar turi noto‘g‘ri.');
+    }
+    const lot = room.game.auction.lots[product];
+    if (!lot || lot.left < MARKET.lotSize) {
+      throw new AppError('AUCTION_SOLD_OUT', 'Bu tovar auktsionda tugadi.');
+    }
+    if (!player.stock) player.stock = emptyStock();
+    const currentStock = Number(player.stock[product]) || 0;
+    if (currentStock + MARKET.lotSize > MARKET.stockCapacity) {
+      throw new AppError('STOCK_FULL', 'Ombor to‘la. Avval tokchaga qo‘ying.');
+    }
+    const cost = lot.price * MARKET.lotSize;
+    if ((Number(player.money) || 0) < cost) {
+      throw new AppError('NOT_ENOUGH_MONEY', 'Pul yetarli emas.');
+    }
+
+    player.money -= cost;
+    player.stock[product] = currentStock + MARKET.lotSize;
+    lot.left -= MARKET.lotSize;
+    this._emitGameState(room, Date.now());
+    return {
+      product,
+      cost,
+      money: Math.round(player.money),
+      stock: { ...player.stock },
+      left: lot.left,
+    };
+  }
+
+  stockShelf(socket, payload = {}) {
+    const { room, player } = this._requirePlaying(socket);
+    if (!this._nearOwnStall(player)) {
+      throw new AppError('TOO_FAR', 'O‘z rastangizga yaqinroq boring.');
+    }
+    const product = typeof payload.product === 'string' ? payload.product : '';
+    if (!PRODUCT_KEYS.includes(product)) {
+      throw new AppError('BAD_PRODUCT', 'Tovar turi noto‘g‘ri.');
+    }
+    if (!player.stock) player.stock = emptyStock();
+    if (!player.shelf) player.shelf = emptyStock();
+    const have = Number(player.stock[product]) || 0;
+    const roomLeft = MARKET.shelfCapacity - (Number(player.shelf[product]) || 0);
+    if (have <= 0) {
+      throw new AppError('NO_STOCK', 'Omborda bu tovar yo‘q. Avval auktsiondan oling.');
+    }
+    if (roomLeft <= 0) {
+      throw new AppError('SHELF_FULL', 'Tokcha to‘la.');
+    }
+    const requested = Number(payload.amount);
+    const amount = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : roomLeft;
+    const moved = Math.min(have, roomLeft, amount);
+    player.stock[product] = have - moved;
+    player.shelf[product] = (Number(player.shelf[product]) || 0) + moved;
+    this._emitGameState(room, Date.now());
+    return { product, moved, stock: { ...player.stock }, shelf: { ...player.shelf } };
+  }
+
+  setShelfPrice(socket, payload = {}) {
+    const { room, player } = this._requirePlaying(socket);
+    if (!this._nearOwnStall(player)) {
+      throw new AppError('TOO_FAR', 'O‘z rastangizga yaqinroq boring.');
+    }
+    const product = typeof payload.product === 'string' ? payload.product : '';
+    if (!PRODUCT_KEYS.includes(product)) {
+      throw new AppError('BAD_PRODUCT', 'Tovar turi noto‘g‘ri.');
+    }
+    if (!player.prices) player.prices = defaultPrices();
+    const current = clampPrice(product, player.prices[product] ?? productBasePrice(product));
+    let next = current;
+    if (Number.isFinite(Number(payload.price))) {
+      next = clampPrice(product, Number(payload.price));
+    } else if (Number.isFinite(Number(payload.delta))) {
+      next = clampPrice(product, current + Math.round(Number(payload.delta)));
+    } else {
+      throw new AppError('BAD_PRICE', 'Narx qiymati noto‘g‘ri.');
+    }
+    player.prices[product] = next;
+    this._emitGameState(room, Date.now());
+    return { product, price: next };
   }
 
   /**
@@ -409,7 +866,9 @@ export class RoomManager {
     const m = this._membership(socket);
     if (!m) return false;
     const { room, player } = m;
-    if (!room.started || !room.game || player.isBot || !player.connected) return false;
+    if (!room.started || !room.game || room.game.phase !== 'playing' || player.isBot || !player.connected) {
+      return false;
+    }
 
     const now = Date.now();
     const limit = CONFIG.world.maxInputsPerSecond || 45;
